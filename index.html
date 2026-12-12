@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <script>
-window.APP_VERSION = '2026.12.12-3';
+window.APP_VERSION = '2026.12.12-4';
 (function(){
   if(!('serviceWorker' in navigator)) return;
 
@@ -703,7 +703,7 @@ try { var _n=localStorage.getItem(LS_NOTES); if(_n) tickerNotes=JSON.parse(_n); 
 // YİÜFE aylık endeks verisi: { 'YYYY-MM': value }
 var LS_YUFE = 'portfolio_yufe_v1';
 // TÜİK Yİ-ÜFE (Yurt İçi ÜFE) aylık endeks değerleri — GVK 81/3 endeksleme için
-var TUIK_YUFE = {"2025-01":3861.33,"2025-02":3943.01,"2025-03":4017.30,"2025-04":4128.19,"2025-05":4230.69,"2025-06":4334.94,"2025-07":4409.73,"2025-08":4518.89,"2025-09":4632.89,"2025-10":4708.20,"2025-11":4747.63,"2025-12":4783.04,"2026-01":4910.53,"2026-02":5029.76,"2026-03":5145.36,"2026-04":5308.46,"2026-05":5454.58,"2026-06":5552.52,"2026-07":5637.14};
+var TUIK_YUFE = {"2025-01":3861.33,"2025-02":3943.01,"2025-03":4017.3,"2025-04":4128.19,"2025-05":4230.69,"2025-06":4334.94,"2025-07":4409.73,"2025-08":4518.89,"2025-09":4632.89,"2025-10":4708.2,"2025-11":4747.63,"2025-12":4783.04,"2026-01":4910.53,"2026-02":5029.76,"2026-03":5145.36,"2026-04":5308.46,"2026-05":5454.58,"2026-06":5552.52,"2026-07":5637.14,"2026-08":5781.74,"2026-09":5901.26,"2026-10":5998.01,"2026-11":6076.82};
 var yufeData = {};
 try { var _yf=localStorage.getItem(LS_YUFE); if(_yf) yufeData=JSON.parse(_yf); } catch(e){}
 function saveYufe(){ try{localStorage.setItem(LS_YUFE,JSON.stringify(yufeData));}catch(e){} }
