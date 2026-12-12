@@ -1,4 +1,4 @@
-const CACHE = 'portfoy-v10';
+const CACHE = 'portfoy-v11';
 
 // Scope-relative — GitHub Pages /hisse-portfoyu/ veya root'ta doğru çalışır
 const CORE = ['./'];
