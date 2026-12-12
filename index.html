@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <script>
-window.APP_VERSION = '2026.08.19-1';
+window.APP_VERSION = '2026.08.19-2';
 (function(){
   if(!('serviceWorker' in navigator)) return;
 
@@ -1985,6 +1985,102 @@ function yedekUygula(raw){
   }catch(e){ alert('Yedek yüklenemedi: '+e.message); }
 }
 
+// ── VERI DENETIMI: eksik/kayip islem var mi? ──
+// Kayip bir alim kaydinin en net isareti, elde olmayanin satilmasi (negatif
+// pozisyon) ya da bir satisin maliyetsiz kalmasidir. Vergiyi etkileyen her
+// bosluk burada listelenir.
+function veriDenetle(yil){
+  yil = yil || '2026';
+  var EPS=1e-4, out={yil:yil, neg:[], noCost:[], partial:[], noKur:[], noYufe:[], noPrice:[]};
+  var g={};
+  txData.forEach(function(t){
+    var k=(t.owner||'eda')+'|'+t.ticker;
+    (g[k]=g[k]||[]).push(t);
+  });
+  Object.keys(g).forEach(function(k){
+    var own=k.split('|')[0], tk=k.split('|')[1];
+    var list=g[k].slice().sort(function(a,b){
+      var d=(a.date||'').localeCompare(b.date||'');
+      return d!==0?d:(a.side==='buy'?-1:1);
+    });
+    var q=[], pos=0;
+    list.forEach(function(t){
+      if((getKur(t.date)||0)===0) out.noKur.push({own:own,tk:tk,date:t.date,side:t.side});
+      if(t.side==='buy'){ q.push({qty:t.qty,price:t.price,komisyon:t.komisyon,date:t.date,remaining:t.qty}); pos+=t.qty; return; }
+      pos-=t.qty;
+      if(pos<-EPS) out.neg.push({own:own,tk:tk,date:t.date,qty:t.qty,eksik:Math.abs(pos)});
+      var c=consumeLots(q,t);
+      var got=c.reduce(function(s,l){return s+l.qty;},0);
+      if(got<EPS) out.noCost.push({own:own,tk:tk,date:t.date,qty:t.qty});
+      else if(got<t.qty-EPS) out.partial.push({own:own,tk:tk,date:t.date,qty:t.qty,maliyetli:got});
+      if(t.date.indexOf(yil)===0){
+        c.forEach(function(l){
+          var y=calcLotYufe(l.date,t.date);
+          if(y && y.reason && y.reason.indexOf('endeksi eksik')>-1)
+            out.noYufe.push({own:own,tk:tk,lot:l.date,sell:t.date,reason:y.reason});
+        });
+      }
+    });
+  });
+  computeHoldings().forEach(function(h){
+    if(!h.currentPrice) out.noPrice.push({tk:h.ticker,qty:h.qty});
+  });
+  // Secili yili etkileyenler
+  function inYil(a){ return a.filter(function(x){ return (x.date||x.sell||'').indexOf(yil)===0; }); }
+  out.yilNeg=inYil(out.neg); out.yilNoCost=inYil(out.noCost); out.yilPartial=inYil(out.partial);
+  out.toplamIslem=txData.length;
+  out.hisseSayisi=Object.keys(g).reduce(function(a,k){ var t=k.split('|')[1]; if(a.indexOf(t)<0) a.push(t); return a; },[]).length;
+  return out;
+}
+
+function veriDenetimi(){
+  var yilEl=document.getElementById('vergiYil');
+  var yil=(yilEl && yilEl.value && yilEl.value!=='Tümü') ? yilEl.value : '2026';
+  var r=veriDenetle(yil);
+  var ov=document.createElement('div'); ov.className='overlay';
+  ov.onclick=function(e){ if(e.target===ov) document.body.removeChild(ov); };
+  function blk(ok,bas,govde){
+    var col=ok?'var(--emerald)':'var(--rose)';
+    var bg=ok?'var(--emerald-bg)':'var(--rose-bg)';
+    return '<div style="background:'+bg+';border:1px solid '+(ok?'rgba(5,150,105,.22)':'rgba(225,29,72,.22)')+';border-radius:12px;padding:11px 13px;margin-bottom:8px">'+
+      '<div style="font-size:12px;font-weight:800;color:'+col+'">'+(ok?'✓':'⚠')+'  '+bas+'</div>'+
+      (govde?'<div style="font-size:11px;color:var(--ink2);margin-top:5px;line-height:1.55">'+govde+'</div>':'')+
+    '</div>';
+  }
+  function lst(a,f){ return a.slice(0,12).map(f).join('<br>') + (a.length>12?'<br>… +'+(a.length-12)+' kayıt':''); }
+  var ownAd={eda:'Eda',mustafa:'Mustafa',ayse:'Ayşe'};
+  var h='';
+  h+=blk(r.yilNeg.length===0, yil+' yılında elde olmayanı satma yok',
+    r.yilNeg.length? lst(r.yilNeg,function(x){return '• '+ownAd[x.own]+' · '+x.tk+' · '+x.date+' → '+fmtQty(x.eksik)+' adet alım kaydı eksik';})
+    : 'Her satışın karşılığında yeterli alım kaydı var. Kayıp bir alım işlemi olsaydı burada görünürdü.');
+  h+=blk(r.yilNoCost.length===0 && r.yilPartial.length===0, yil+' satışlarının tamamında maliyet var',
+    (r.yilNoCost.length||r.yilPartial.length)
+      ? lst(r.yilNoCost.concat(r.yilPartial),function(x){return '• '+ownAd[x.own]+' · '+x.tk+' · '+x.date+(x.maliyetli!==undefined?(' → '+fmtQty(x.qty)+' adetin yalnızca '+fmtQty(x.maliyetli)+' adedi maliyetli'):' → alış kaydı yok');})
+      : 'FIFO kuyruğu her satışı tam karşılıyor, matrah hesaplanamayan satır yok.');
+  h+=blk(r.noKur.length===0,'İşlem tarihlerinin tamamında TCMB kuru var',
+    r.noKur.length? lst(r.noKur,function(x){return '• '+ownAd[x.own]+' · '+x.tk+' · '+x.date;})
+    : txData.length+' işlemin tamamı kurla eşleşiyor.');
+  h+=blk(r.noYufe.length===0, yil+' için Yİ-ÜFE endeksleri tam',
+    r.noYufe.length? lst(r.noYufe,function(x){return '• '+x.tk+' · '+x.reason;})
+    : 'Endeksleme için gereken bütün aylar yüklü.');
+  if(r.noPrice.length) h+=blk(false,'Güncel fiyatı olmayan pozisyon',
+    lst(r.noPrice,function(x){return '• '+x.tk+' · '+fmtQty(x.qty)+' adet';}));
+  var sorun=r.yilNeg.length+r.yilNoCost.length+r.yilPartial.length+r.noKur.length+r.noYufe.length;
+  var ozetRenk=sorun?'var(--rose)':'var(--emerald)';
+  ov.innerHTML='<div class="sheet">'+
+    '<div class="sheet-handle"></div>'+
+    '<div class="sheet-title">Veri Denetimi — '+yil+'</div>'+
+    '<div style="text-align:center;margin:12px 0 16px">'+
+      '<div style="font-size:26px;font-weight:800;color:'+ozetRenk+'">'+(sorun?sorun+' uyarı':'Sorun yok')+'</div>'+
+      '<div style="font-size:11px;color:var(--ink3);margin-top:4px">'+r.toplamIslem+' işlem · '+r.hisseSayisi+' hisse denetlendi</div>'+
+    '</div>'+
+    h+
+    '<div style="font-size:10px;color:var(--ink3);line-height:1.6;margin:12px 0 4px">Bu denetim yalnızca '+yil+' vergi yılını etkileyen boşlukları uyarı sayar. Daha eski yıllardaki kapanmış pozisyonlar '+yil+' matrahını etkilemiyorsa listelenmez.</div>'+
+    '<button class="btn-ghost" onclick="this.closest(\'.overlay\').remove()">Kapat</button>'+
+  '</div>';
+  document.body.appendChild(ov);
+}
+
 // ── Seed guncellemesinde uzerine yazilan eski islemler ──
 function prevTxInfo(){
   try{
@@ -2037,7 +2133,9 @@ function openVeriMenu(){
     '<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;margin:14px 0 18px">'+
       stat('İşlem',c.islem)+stat('Kur',c.kur)+stat('YİÜFE',c.yufe)+stat('Matrah',c.matrahOverride)+
     '</div>'+
-    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin-bottom:9px">Yedek Al</div>'+
+    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin-bottom:9px">Denetim</div>'+
+    btn('🔍  Veri denetimi — eksik işlem var mı?','veriDenetimi()','background:var(--sky-bg);border:1px solid rgba(2,132,199,.25);color:var(--sky)')+
+    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin:18px 0 9px">Yedek Al</div>'+
     btn('⬇️  Dosya olarak indir','yedekAl()','background:var(--emerald-bg);border:1px solid rgba(5,150,105,.25);color:var(--emerald)')+
     btn('📋  Panoya kopyala','yedekPanoyaKopyala()','background:var(--s2);border:1px solid var(--rim);color:var(--ink2)')+
     '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin:18px 0 9px">Yedek Yükle</div>'+
