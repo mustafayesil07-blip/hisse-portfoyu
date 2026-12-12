@@ -1783,7 +1783,7 @@ function renderVergi(){
         '<div style="font-size:9px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"'+bdTitle+'>'+bdTxt+'</div>'+
         '<div style="font-size:9px;color:var(--ink2)">→ '+s.date+'</div>'+
       '</div>'+
-      '<div class="vm">'+s.qty+'</div>'+
+      '<div class="vm">'+fmtQty(s.qty)+'</div>'+
       '<div class="vm" style="color:var(--ink2)">'+fmt$(r.buyUSD||0)+'</div>'+
       '<div class="vm" style="color:'+pnlColor+'">'+fmt$(r.sellUSD||0)+'</div>'+
       '<div class="vm" style="font-size:10px;color:var(--ink3)">'+fmt$(r.buyKomisyon||0)+'</div>'+
