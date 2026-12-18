@@ -152,6 +152,7 @@ async function fetchQuotes(symbols) {
 
     return {
       symbol:   q.symbol,
+      name:     q.shortName || q.longName || null,
       price,
       previousClose: prev,
       change:    r2(q.regularMarketChange)        ?? r2(price != null && prev != null ? price - prev : null),
@@ -174,6 +175,45 @@ async function fetchQuotes(symbols) {
   });
 }
 
+// ── Gecmis kapanis fiyatlari ───────────────────────────────────────
+// Portfoy performans grafigi icin gunluk kapanis serisi. Yahoo'nun chart
+// ucu cookie/crumb istemez. Bolunme ve temettu duzeltmeli seri kullanilir
+// (adjclose yerine close + events=split) — pozisyon adetleri uygulamada
+// islem bazli tutuldugu icin bolunme duzeltmesi cift sayilmamali; bu
+// yuzden duzeltilmemis 'close' dondurulur.
+async function fetchHistory(symbol, range, interval) {
+  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' +
+    encodeURIComponent(symbol) +
+    '?range=' + encodeURIComponent(range) +
+    '&interval=' + encodeURIComponent(interval) +
+    '&includePrePost=false';
+
+  const res = await httpsGet(url, { 'Accept': 'application/json' });
+  if (res.status >= 400) throw new Error('Yahoo chart HTTP ' + res.status);
+
+  let data;
+  try { data = JSON.parse(res.body); } catch(e) { throw new Error('JSON parse'); }
+
+  const r = data && data.chart && data.chart.result && data.chart.result[0];
+  if (!r) {
+    const err = data && data.chart && data.chart.error;
+    throw new Error(err ? (err.description || err.code) : 'No chart result');
+  }
+
+  const ts = r.timestamp || [];
+  const q  = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+  const closes = q.close || [];
+
+  // Gun -> kapanis. Bos (tatil / veri yok) gunler atlanir.
+  const gun = {};
+  for (let i = 0; i < ts.length; i++) {
+    const c = closes[i];
+    if (c == null || isNaN(c)) continue;
+    gun[new Date(ts[i] * 1000).toISOString().slice(0, 10)] = Math.round(c * 10000) / 10000;
+  }
+  return { symbol: r.meta && r.meta.symbol || symbol, currency: (r.meta && r.meta.currency) || 'USD', gun };
+}
+
 // ── Vercel handler ─────────────────────────────────────────────────
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -186,6 +226,23 @@ module.exports = async function handler(req, res) {
 
   const rawSymbol = ((req.query && req.query.symbol) || '').trim().toUpperCase();
   if (!rawSymbol) return res.status(400).json({ error: 'Missing ?symbol=' });
+
+  // Gecmis seri modu: /api/quote?symbol=XYZ&history=1&range=2y&interval=1d
+  if (req.query && req.query.history) {
+    const sym = rawSymbol.split(',')[0].trim();
+    if (!/^[A-Z0-9.\-^]{1,12}$/.test(sym)) return res.status(400).json({ error: 'Invalid symbol: ' + sym });
+    const range    = String((req.query.range    || '2y')).slice(0, 6);
+    const interval = String((req.query.interval || '1d')).slice(0, 4);
+    if (!/^(1d|5d|1mo|3mo|6mo|1y|2y|5y|10y|ytd|max)$/.test(range))    return res.status(400).json({ error: 'Invalid range' });
+    if (!/^(1d|1wk|1mo)$/.test(interval))                              return res.status(400).json({ error: 'Invalid interval' });
+    try {
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.status(200).json(await fetchHistory(sym, range, interval));
+    } catch(e) {
+      console.error('history error:', e.message);
+      return res.status(502).json({ error: e.message });
+    }
+  }
 
   const symbols = rawSymbol.split(',').map(s => s.trim()).filter(Boolean);
   if (symbols.length > 20) return res.status(400).json({ error: 'Max 20 symbols' });

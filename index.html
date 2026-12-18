@@ -35,56 +35,64 @@
   </div>
 </header>
 
-<div class="fab" id="fabBtn">+</div>
-
 <!-- ═══════════════════════════════
      PORTFOLIO SCREEN
 ═══════════════════════════════ -->
 <div class="screen on" id="screen-portfolio">
-  <div class="hero">
-    <div class="hero-lbl">Toplam Portföy Değeri</div>
-    <div id="heroVal" style="font-size:38px;font-weight:700;letter-spacing:-.8px;color:#fff;line-height:1">—</div>
-    <div class="hero-row">
-      <span id="heroPnl" class="badge b-up">—</span>
-      <span id="heroSub" style="font-size:12px;color:rgba(255,255,255,.45)">—</span>
-    </div>
-    <div class="hero-stats">
-      <div class="hs-item">
-        <div class="hs-lbl">Maliyet</div>
-        <div class="hs-val" id="heroMaliyet">—</div>
-      </div>
-      <div class="hs-item">
-        <div class="hs-lbl">Kazanç</div>
-        <div class="hs-val" id="heroKazanc">—</div>
-      </div>
-      <div class="hs-item">
-        <div class="hs-lbl">Hisse</div>
-        <div class="hs-val" id="heroCount">—</div>
-      </div>
-    </div>
-    <div style="display:flex;justify-content:space-around;margin-top:12px;padding-top:12px;border-top:1px solid var(--rim)">
-      <div style="text-align:center">
-        <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:rgba(255,255,255,.35);margin-bottom:4px">MTD</div>
-        <div id="heroTWR_MTD" style="font-size:14px;font-weight:800;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:rgba(255,255,255,.4)">—</div>
-      </div>
-      <div style="width:1px;background:var(--rim)"></div>
-      <div style="text-align:center">
-        <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:rgba(255,255,255,.35);margin-bottom:4px">YTD</div>
-        <div id="heroTWR_YTD" style="font-size:14px;font-weight:800;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:rgba(255,255,255,.4)">—</div>
-      </div>
-      <div style="width:1px;background:var(--rim)"></div>
-      <div style="text-align:center">
-        <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:rgba(255,255,255,.35);margin-bottom:4px">Başından beri</div>
-        <div id="heroTWR_1Y" style="font-size:14px;font-weight:800;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:rgba(255,255,255,.4)">—</div>
-      </div>
-    </div>
-  </div>
 
-  <div class="sh" style="padding-top:16px">
-    <div><div class="sh-t" style="font-size:16px">Pozisyonlar</div></div>
-    <div class="sh-btn" onclick="openAddTrade()">+ Ekle</div>
-  </div>
-  <div id="holdingsList" class="hlist"></div>
+  <!-- Toplam deger -->
+  <section class="pf-sec">
+    <div class="pf-eyebrow">
+      <span>PORTFÖY</span>
+      <button class="pf-chip" id="pfScopeChip" onclick="kisiDongu()">Birleşik</button>
+    </div>
+    <div class="pf-total num" id="heroVal">—</div>
+    <div class="pf-total-lbl">Toplam portföy değeri</div>
+    <div class="pf-return" id="heroPnl">—</div>
+    <div class="pf-note" id="heroSub"></div>
+  </section>
+
+  <!-- Dort rakam -->
+  <section class="pf-sec">
+    <div class="pf-grid">
+      <div class="pf-cell"><div class="pf-k">Yatırım maliyeti</div><div class="pf-v num" id="heroMaliyet">—</div></div>
+      <div class="pf-cell"><div class="pf-k">Pozisyon sayısı</div><div class="pf-v num" id="heroCount">—</div></div>
+      <div class="pf-cell"><div class="pf-k">Günlük getiri</div><div class="pf-v num" id="heroDay">—</div></div>
+      <div class="pf-cell"><div class="pf-k">Yıl başından beri</div><div class="pf-v num" id="heroYTD">—</div></div>
+    </div>
+  </section>
+
+  <!-- Performans -->
+  <section class="pf-sec">
+    <div class="pf-sec-head">
+      <div class="pf-sec-t">Portföy performansı</div>
+    </div>
+    <div class="pf-sec-head" style="margin-top:2px">
+      <div class="pf-sec-sub" id="perfSub">—</div>
+      <div class="pf-sec-sub num" id="perfRangeLbl">1Y</div>
+    </div>
+    <div class="pf-chart"><canvas id="perfChart"></canvas></div>
+    <div class="pf-ranges" id="perfRanges"></div>
+  </section>
+
+  <!-- Pozisyonlar -->
+  <section class="pf-sec">
+    <div class="pf-sec-head">
+      <div class="pf-sec-t">Pozisyonlar</div>
+      <button class="pf-link" onclick="openAddTrade()">+ Ekle</button>
+    </div>
+    <div id="holdingsList" class="hlist"></div>
+  </section>
+
+  <!-- Dagilim -->
+  <section class="pf-sec pf-sec-last">
+    <div class="pf-sec-head">
+      <div class="pf-sec-t">Dağılım</div>
+      <div class="pf-sec-sub">Piyasa değeri</div>
+    </div>
+    <div class="alloc-bar" id="allocBar"></div>
+    <div class="alloc-legend" id="allocLegend"></div>
+  </section>
 </div>
 
 <!-- ═══════════════════════════════

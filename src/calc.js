@@ -1,15 +1,42 @@
 // Bu dosya index.html'den Faz 1'de ayrildi. Icerik birebir tasindi.
 // Saf hesaplama katmani: DOM'a dokunmaz.
 // ─── SECTOR COLOR MAP ─────────────────
-var SECTOR_COLORS = {
-  'Teknoloji':    {color:'#0284C7', bg:'rgba(2,132,199,.12)'},
-  'E-Ticaret':    {color:'#7C3AED', bg:'rgba(124,58,237,.12)'},
-  'Sosyal Medya': {color:'#DB2777', bg:'rgba(219,39,119,.12)'},
-  'Finans':       {color:'#D97706', bg:'rgba(217,119,6,.12)'},
-  'Sağlık':       {color:'#059669', bg:'rgba(5,150,105,.12)'},
-  'Enerji':       {color:'#EA580C', bg:'rgba(234,88,12,.12)'},
-  'Diğer':        {color:'#64748B', bg:'rgba(136,146,164,.12)'},
+// Sektor renkleri. Tum sektorler burada yok; portfoye yeni bir sektor
+// girdiginde hepsi griye dusmesin diye ada gore sabit bir renk atanir.
+// Anahtarlar normallestirilerek aranir: 'Saglik' ile 'Sağlık' ayni renge gider.
+var SECTOR_PALET = [
+  '#0A84FF', '#30D158', '#BF5AF2', '#FF9F0A', '#FF375F', '#32ADE6',
+  '#5E5CE6', '#FF6B35', '#00C7BE', '#C9A227', '#A2845E', '#AF52DE'
+];
+function sektorAnahtar(ad){
+  return String(ad||'')
+    .toLocaleLowerCase('tr')
+    .replace(/ı/g,'i').replace(/ğ/g,'g').replace(/ü/g,'u')
+    .replace(/ş/g,'s').replace(/ö/g,'o').replace(/ç/g,'c')
+    .replace(/[^a-z]/g,'');
+}
+var _SEKTOR_RENK = {
+  teknoloji:'#0A84FF', yazilim:'#5E5CE6', eticaret:'#BF5AF2',
+  sosyalmedya:'#FF375F', finans:'#FF9F0A', fintech:'#C9A227',
+  saglik:'#30D158', enerji:'#FF6B35', sanayi:'#A2845E',
+  havacilik:'#32ADE6', otomotiv:'#AF52DE', madencilik:'#8D6E63',
+  hisseetf:'#00C7BE', tahviletf:'#7D8491', kriptoetf:'#F7931A',
+  gayrimenkuletf:'#4DB6AC', diger:'#8E8E93'
 };
+function sektorRengi(ad){
+  var k = sektorAnahtar(ad);
+  if(_SEKTOR_RENK[k]) return _SEKTOR_RENK[k];
+  // Bilinmeyen sektor: adindan turetilen sabit bir renk. Her acilista ayni.
+  var h = 0;
+  for(var i=0;i<k.length;i++) h = (h*31 + k.charCodeAt(i)) % 100000;
+  return SECTOR_PALET[h % SECTOR_PALET.length];
+}
+// Rozet icin renk + zemin. 1F = yaklasik %12 opaklik.
+function sektorStil(ad){
+  var c = sektorRengi(ad);
+  return { color: c, bg: c + '1F' };
+}
+
 var TICKER_PALETTE = [
   '#059669','#0284C7','#7C3AED','#DB2777','#D97706',
   '#EA580C','#0D9488','#60A5FA','#E879F9','#D97706',
@@ -97,9 +124,13 @@ function consumeLots(queue, tx){
 }
 
 // ─── COMPUTE HOLDINGS ────────────────
-function computeHoldings(){
+// owner verilmezse tum kisiler birlestirilir (varsayilan gorunum).
+// Verilirse yalnizca o kisinin islemleri; lot tuketimi de kisi icinde kalir,
+// boylece bir kisinin satisi digerinin lotunu tuketemez.
+function computeHoldings(owner){
+  var kaynak = txData.filter(function(tx){ return !owner || (tx.owner||'eda') === owner; });
   var map={};
-  txData.forEach(function(tx){
+  kaynak.forEach(function(tx){
     if(!map[tx.ticker]) map[tx.ticker]={ticker:tx.ticker,sector:tx.sector||'Diğer',qty:0,totalCost:0,totalKomisyon:0,sells:[]};
     var h=map[tx.ticker];
     if(tx.side==='buy'){
@@ -118,7 +149,7 @@ function computeHoldings(){
     if(h.qty>0){
       // Satışları lotlardan tüket (elle lot seçimi varsa o, yoksa FIFO),
       // kalan lotların ağırlıklı ortalamasını maliyet olarak al
-      var tickerTx=txData.filter(function(tx){return tx.ticker===t;}).slice().sort(function(a,b){
+      var tickerTx=kaynak.filter(function(tx){return tx.ticker===t;}).slice().sort(function(a,b){
         var d=(a.date||'').localeCompare(b.date||'');
         return d!==0?d:(a.side==='buy'?-1:1); // aynı günde alım önce
       });
@@ -518,4 +549,92 @@ function computeVergiRows(owner, yil){
 
   rows.sort(function(a,b){return a.sell.date.localeCompare(b.sell.date);});
   return rows;
+}
+
+// ═══════════════════════════════════════
+// PERFORMANS SERISI (Faz 3)
+// ═══════════════════════════════════════
+// Portfoy degerinin gun gun seyri. Her gun icin: o gune kadarki islemlerden
+// adet, carpi o gunun kapanis fiyati. Nakit ve opsiyon bu uygulamada
+// tutulmadigi icin seri HISSE BAZLIDIR; hesap duzeyindeki toplamla ayni
+// sey degildir. Bunu arayuz acikca yazar.
+
+// Belirli bir gunun sonunda elde kalan adet.
+function qtyOnDate(ticker, gun, owner){
+  var q = 0;
+  txData.forEach(function(tx){
+    if(tx.ticker !== ticker) return;
+    if(owner && (tx.owner||'eda') !== owner) return;
+    if(tx.date > gun) return;
+    q += (tx.side === 'buy') ? tx.qty : -tx.qty;
+  });
+  return q > 0 ? q : 0;
+}
+
+// Portfoyde hic gorulmus butun semboller (kapanmis pozisyonlar dahil,
+// cunku gecmis bir gunde elde olabilirler).
+function tumSemboller(owner){
+  var set = {};
+  txData.forEach(function(tx){
+    if(owner && (tx.owner||'eda') !== owner) return;
+    set[tx.ticker] = true;
+  });
+  return Object.keys(set);
+}
+
+// gun <= aranan olan en son kapanis. Tatil/hafta sonu icin geriye bakar.
+// siraliGunler: o sembol icin artan sirada tarih dizisi (bir kez hesaplanir).
+function sonKapanis(seri, siraliGunler, gun){
+  if(!seri) return null;
+  if(seri[gun] != null) return seri[gun];
+  var lo = 0, hi = siraliGunler.length - 1, bulunan = null;
+  while(lo <= hi){
+    var orta = (lo + hi) >> 1;
+    if(siraliGunler[orta] <= gun){ bulunan = siraliGunler[orta]; lo = orta + 1; }
+    else hi = orta - 1;
+  }
+  return bulunan === null ? null : seri[bulunan];
+}
+
+// gunler: artan sirada 'YYYY-MM-DD' dizisi.
+// gecmis: { TICKER: {'YYYY-MM-DD': kapanis} }
+// Doner: { seri:[{d,v}], eksik:[sembol], kapsanan:n }
+function buildPortfolioSeries(gunler, gecmis, owner){
+  var semboller = tumSemboller(owner);
+  var eksik = [];
+  var hazir = {};
+  semboller.forEach(function(tk){
+    var s = gecmis && gecmis[tk];
+    if(!s || !Object.keys(s).length){ eksik.push(tk); return; }
+    hazir[tk] = { seri: s, gunler: Object.keys(s).sort() };
+  });
+
+  var seri = gunler.map(function(g){
+    var toplam = 0;
+    semboller.forEach(function(tk){
+      var adet = qtyOnDate(tk, g, owner);
+      if(adet <= 0) return;
+      var h = hazir[tk];
+      if(!h) return;                     // fiyati olmayan sembol toplama girmez
+      var fiyat = sonKapanis(h.seri, h.gunler, g);
+      if(fiyat == null) return;
+      toplam += adet * fiyat;
+    });
+    return { d: g, v: toplam };
+  });
+
+  return { seri: seri, eksik: eksik, kapsanan: semboller.length - eksik.length, toplam: semboller.length };
+}
+
+// Iki tarih arasindaki is gunlerini (hafta ici) uretir.
+function isGunleri(basStr, sonStr){
+  var out = [];
+  var d = new Date(basStr + 'T00:00:00');
+  var son = new Date(sonStr + 'T00:00:00');
+  while(d <= son){
+    var g = d.getDay();
+    if(g !== 0 && g !== 6) out.push(d.toISOString().slice(0,10));
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
 }
