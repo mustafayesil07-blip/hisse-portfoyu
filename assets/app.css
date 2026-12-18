@@ -74,11 +74,11 @@ body{
 
   /* — tipografi — SF Pro; sistemde yoksa en yakin notr sans — */
   --font-text: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro',
-               'Inter', 'DM Sans', 'Segoe UI', Roboto, sans-serif;
+               'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro',
-                  'Inter', 'DM Sans', 'Segoe UI', Roboto, sans-serif;
+                  'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   /* Rakamlar sutun halinde hizalansin diye genisligi sabit yuz */
-  --font-num: ui-monospace, 'SF Mono', SFMono-Regular, 'DM Mono', Menlo, monospace;
+  --font-num: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
 
   /* — Faz 1 takma adlari (kirilmasin diye) — */
   --bg: var(--surface-0);
@@ -381,11 +381,11 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 .hc-ticker{font-size:15px;font-weight:700;color:var(--ink);letter-spacing:-.2px}
 .hc-name{font-size:11px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hc-right{text-align:right}
-.hc-val{font-size:17px;font-weight:700;color:var(--ink);font-family:'DM Mono',monospace;letter-spacing:-.2px}
+.hc-val{font-size:17px;font-weight:700;color:var(--ink);font-family:var(--font-num);letter-spacing:-.2px}
 .hc-pnl{font-size:12px;font-weight:700;margin-top:3px}
 .hc-grid{padding:12px 16px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .hc-m-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--ink3)}
-.hc-m-val{font-size:13px;font-weight:600;margin-top:3px;color:var(--ink);font-family:'DM Mono',monospace}
+.hc-m-val{font-size:13px;font-weight:600;margin-top:3px;color:var(--ink);font-family:var(--font-num)}
 .hc-bar-wrap{padding:0 16px 13px}
 .hc-bar-lbl{display:flex;justify-content:space-between;font-size:10px;color:var(--ink3);margin-bottom:5px;font-weight:500}
 .hc-bar{height:4px;background:var(--fill2);border-radius:2px;overflow:hidden}
@@ -418,7 +418,8 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 ═══════════════════════════════════════ */
 .pf-sec-ac{
   display:flex;align-items:center;justify-content:space-between;
-  width:100%;background:none;border:none;padding:0;cursor:pointer;
+  width:100%;background:none;border:none;cursor:pointer;
+  padding:10px 0;margin:-10px 0;              /* dokunma alani 44px */
   font-family:inherit;color:inherit;text-align:left;
 }
 .pf-sec-ok{
@@ -451,11 +452,11 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 .txlist{padding:0 20px;display:flex;flex-direction:column;gap:7px}
 /* ── OWNER TOGGLE ─────────────────────── */
 .owner-toggle{display:flex;gap:3px;background:var(--fill);padding:3px;border-radius:10px;margin-bottom:14px}
-.ot-btn{flex:1;font-size:12px;font-weight:700;padding:7px;border-radius:8px;cursor:pointer;text-align:center;border:none;background:transparent;color:var(--ink3);transition:all .15s;font-family:'DM Sans',sans-serif}
+.ot-btn{flex:1;font-size:12px;font-weight:700;padding:7px;border-radius:8px;cursor:pointer;text-align:center;border:none;background:transparent;color:var(--ink3);transition:all .15s;font-family:inherit}
 .ot-btn.eda.on {background:rgba(2,132,199,.15);color:var(--sky)}
 .ot-btn.mus.on {background:rgba(124,58,237,.15);color:var(--violet)}
 .ot-btn.ays.on {background:rgba(13,148,136,.15);color:var(--mint)}
-.owner-badge{font-size:9px;font-weight:800;padding:2px 6px;border-radius:5px;cursor:pointer;letter-spacing:.3px;flex-shrink:0;border:none;font-family:'DM Sans',sans-serif}
+.owner-badge{font-size:9px;font-weight:800;padding:2px 6px;border-radius:5px;cursor:pointer;letter-spacing:.3px;flex-shrink:0;border:none;font-family:inherit}
 .owner-badge.eda{background:rgba(2,132,199,.15);color:var(--sky)}
 .owner-badge.mus{background:rgba(124,58,237,.15);color:var(--violet)}
 .owner-badge.ays{background:rgba(13,148,136,.15);color:var(--mint)}
@@ -478,7 +479,7 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 .tx-ticker{font-size:14px;font-weight:700;color:var(--ink)}
 .tx-meta{font-size:11px;color:var(--ink3);margin-top:2px}
 .tx-right{text-align:right}
-.tx-total{font-size:15px;font-weight:700;color:var(--ink);font-family:'DM Mono',monospace}
+.tx-total{font-size:15px;font-weight:700;color:var(--ink);font-family:var(--font-num)}
 .tx-detail{font-size:11px;color:var(--ink3);margin-top:2px}
 
 /* ═══════════════════════════════════════
@@ -525,9 +526,12 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 .vt-lot{font-size:10px;color:var(--label-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vt-satis{font-size:10px;color:var(--label-2)}
 .vt-dugme{
-  background:none;border:none;cursor:pointer;padding:4px 5px;
+  position:relative;background:none;border:none;cursor:pointer;padding:6px 7px;
   font-size:13px;line-height:1;vertical-align:middle;color:var(--label-3);
 }
+/* Tablo satiri dar; dokunma alani gorunmez sekilde genisletilir. */
+.vt-dugme::after{content:'';position:absolute;top:50%;left:50%;
+  width:44px;height:40px;transform:translate(-50%,-50%)}
 .vt-dugme:active{opacity:.4}
 
 .vt-rozet{
@@ -545,7 +549,16 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 .vt-aciklama .vt-rozet{margin-left:0;margin-right:6px;min-width:26px;text-align:center}
 
 /* Kur / YI-UFE giris satiri */
-.veri-giris{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-top:16px}
+.veri-giris{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;
+  gap:8px;align-items:end;margin-top:16px;
+}
+.veri-giris > div{min-width:0}
+/* Cok dar ekranda Ekle dugmesi alt satira iner; aksi halde sayfa yana kayiyor. */
+@media (max-width:360px){
+  .veri-giris{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .veri-ekle{grid-column:1 / -1;margin-top:2px}
+}
 .veri-ekle{
   border:none;cursor:pointer;height:44px;padding:0 18px;border-radius:var(--r-sm);
   background:var(--accent-blue);color:#fff;
@@ -562,9 +575,9 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 .kd{font-size:13px;color:var(--label-1);font-variant-numeric:tabular-nums}
 .kr{font-size:15px;font-weight:600;color:var(--label-1);margin-left:auto;font-variant-numeric:tabular-nums}
 .kdel{
-  flex:0 0 auto;border:none;cursor:pointer;border-radius:6px;
-  padding:5px 10px;background:var(--fill-1);color:var(--label-2);
-  font-family:inherit;font-size:12px;
+  flex:0 0 auto;border:none;cursor:pointer;border-radius:8px;
+  padding:9px 14px;background:var(--fill-1);color:var(--label-2);
+  font-family:inherit;font-size:13px;
 }
 .kdel:active{background:var(--rose-bg);color:var(--rose)}
 .kur-bos{font-size:13px;color:var(--label-3);text-align:center;padding:16px 0}
@@ -635,7 +648,7 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 .ayar-ist-v{font-size:19px;font-weight:600;color:var(--label-1);letter-spacing:-.3px}
 .ayar-ist-l{font-size:11px;color:var(--label-3);margin-top:3px}
 .fi{
-  width:100%;height:44px;padding:0 12px;
+  width:100%;min-width:0;height:44px;padding:0 12px;
   border:1px solid var(--separator);border-radius:var(--r-sm);
   background:var(--surface-2);color:var(--label-1);
   font-family:inherit;font-size:16px;   /* 16px: iOS odakta sayfayi buyutmesin */
@@ -648,13 +661,13 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 .btn-buy{
   width:100%;background:linear-gradient(135deg,var(--emerald),#0EA870);
   border:none;border-radius:13px;padding:14px;color:#fff;
-  font-family:'DM Sans',sans-serif;font-size:15px;font-weight:800;cursor:pointer;
+  font-family:inherit;font-size:15px;font-weight:800;cursor:pointer;
   margin-top:8px;box-shadow:0 0 20px rgba(5,150,105,.3);transition:all .15s;
 }
 .btn-sell{
   width:100%;background:linear-gradient(135deg,var(--rose),#E0356A);
   border:none;border-radius:13px;padding:14px;color:#fff;
-  font-family:'DM Sans',sans-serif;font-size:15px;font-weight:800;cursor:pointer;
+  font-family:inherit;font-size:15px;font-weight:800;cursor:pointer;
   margin-top:8px;box-shadow:0 0 20px rgba(225,29,72,.25);transition:all .15s;
 }
 .btn-buy:active,.btn-sell:active{transform:scale(.97);opacity:.9}
@@ -689,7 +702,8 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
   border:none;cursor:pointer;
   font-family:inherit;font-size:11px;font-weight:600;letter-spacing:0;
   text-transform:none;
-  padding:5px 11px;border-radius:var(--r-pill);
+  padding:9px 14px;border-radius:var(--r-pill);
+  margin:-5px 0;
   background:var(--emerald-bg);color:var(--emerald);
 }
 .pf-chip:active{opacity:.6}
@@ -718,7 +732,8 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 .pf-sec-sub{font-size:13px;color:var(--label-2)}
 .pf-link{
   border:none;background:none;cursor:pointer;font-family:inherit;
-  font-size:15px;font-weight:500;color:var(--accent-blue);padding:4px 0;
+  font-size:15px;font-weight:500;color:var(--accent-blue);
+  padding:12px 0 12px 16px;margin:-12px 0;   /* dokunma alani 44px */
 }
 .pf-link:active{opacity:.5}
 
@@ -850,10 +865,13 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 .tx-sag{text-align:right;flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
 .tx-tutar{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
 .tx-kisi{
-  border:none;cursor:pointer;font-family:inherit;
+  position:relative;border:none;cursor:pointer;font-family:inherit;
   font-size:9px;font-weight:700;letter-spacing:.4px;
-  padding:2px 7px;border-radius:var(--r-pill);
+  padding:4px 8px;border-radius:var(--r-pill);
 }
+/* Rozet kucuk kalsin ama parmak icin 44px'lik gorunmez alan olsun. */
+.tx-kisi::after{content:'';position:absolute;top:50%;left:50%;
+  width:44px;height:44px;transform:translate(-50%,-50%)}
 /* Cok dar ekranda satir kirpilmasin diye "adet" dusurulur. */
 @media (max-width:360px){ .tx-adet{display:none} }
 .tx-bos{padding:40px 20px;text-align:center;color:var(--label-3);font-size:14px;line-height:1.6}

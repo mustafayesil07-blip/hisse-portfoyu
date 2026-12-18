@@ -1,4 +1,4 @@
-const CACHE = 'portfoy-v23';
+const CACHE = 'portfoy-v24';
 
 // Scope-relative — GitHub Pages /hisse-portfoyu/ veya root'ta doğru çalışır.
 // Faz 1'de tek dosya bolundugu icin uçak modunda tüm parçalar gerekli.
@@ -12,6 +12,7 @@ const CORE = [
   './src/calc.js',
   './src/ui.js',
   './manifest.json',
+  './icon-192.png','./icon-512.png',
 ];
 
 self.addEventListener('install', function(e) {
