@@ -1,13 +1,27 @@
-const CACHE = 'portfoy-v13';
+const CACHE = 'portfoy-v14';
 
-// Scope-relative — GitHub Pages /hisse-portfoyu/ veya root'ta doğru çalışır
-const CORE = ['./'];
+// Scope-relative — GitHub Pages /hisse-portfoyu/ veya root'ta doğru çalışır.
+// Faz 1'de tek dosya bolundugu icin uçak modunda tüm parçalar gerekli.
+const CORE = [
+  './',
+  './assets/app.css',
+  './data/market-data.js',
+  './data/seed.js',
+  './src/boot.js',
+  './src/store.js',
+  './src/calc.js',
+  './src/ui.js',
+  './manifest.json',
+];
 
 self.addEventListener('install', function(e) {
   e.waitUntil(
     caches.open(CACHE).then(function(c) {
-      // ./  → scope'un kök index.html'ini çeker; hata olursa yoksay (offline kurulumda)
-      return c.addAll(CORE).catch(function(){});
+      // addAll atomiktir: tek dosya 404 verirse hicbiri onbellege girmez.
+      // Bu yuzden her parca ayri ayri denenir, basarisiz olan digerlerini dusurmez.
+      return Promise.all(CORE.map(function(u){
+        return c.add(u).catch(function(){});
+      }));
     })
   );
   self.skipWaiting();

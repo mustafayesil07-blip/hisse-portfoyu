@@ -1,0 +1,101 @@
+// Bu dosya index.html'den Faz 1'de ayrildi. Icerik birebir tasindi.
+// localStorage katmani: anahtarlar, yukleme, kayit, seed kapisi.
+// ═══════════════════════════════════════
+// DATA LAYER
+// ═══════════════════════════════════════
+var LS_TX    = 'portfolio_tx_v1';
+var LS_KUR   = 'portfolio_kur_v1';
+var LS_TAX   = 'portfolio_tax_v1';
+var LS_PRICE = 'portfolio_prices_v1';
+var LS_NOTES = 'portfolio_notes_v1';
+var LS_DAYCHANGE = 'portfolio_daychange_v1';
+var LS_SEED_VER = 'portfolio_seed_ver';
+var LS_TX_PREV  = 'portfolio_tx_prev_v1'; // seed guncellenmeden once eski islemlerin emniyet kopyasi
+var CURRENT_SEED_VER = '20261212-stmt'; // bump this whenever seed data changes
+var LS_VERGI_OVERRIDE = 'portfolio_vergi_override_v1';
+
+// Transactions: [{id, ticker, sector, side:'buy'|'sell', qty, price, komisyon, date, note}]
+var txData = [];
+try { var _t=localStorage.getItem(LS_TX); if(_t) txData=JSON.parse(_t); } catch(e){}
+// Geçmiş işlemlere owner alanı ekle (varsayılan: eda)
+txData.forEach(function(tx){ if(!tx.owner) tx.owner='eda'; });
+
+// Kur database
+var kurData = {};
+try { var _k=localStorage.getItem(LS_KUR); if(_k) kurData=JSON.parse(_k); } catch(e){}
+// Pre-load TCMB rates for any dates not already manually entered
+(function(){
+  var changed = false;
+  Object.keys(TCMB_KUR).forEach(function(d){
+    if(!kurData[d]){ kurData[d]=TCMB_KUR[d]; changed=true; }
+  });
+  if(changed) try{localStorage.setItem(LS_KUR,JSON.stringify(kurData));}catch(e){}
+})();
+
+// Tax extra data (komisyon overrides etc)
+var taxExtra = {};
+try { var _tx=localStorage.getItem(LS_TAX); if(_tx) taxExtra=JSON.parse(_tx); } catch(e){}
+
+// Current prices (manually entered)
+var prices = {};
+try { var _p=localStorage.getItem(LS_PRICE); if(_p) prices=JSON.parse(_p); } catch(e){}
+
+// Day change data: { TICKER: { change, changePct, previousClose } }
+var dayChange = {};
+try { var _dc=localStorage.getItem(LS_DAYCHANGE); if(_dc) dayChange=JSON.parse(_dc); } catch(e){}
+
+// Ticker notes
+var tickerNotes = {};
+try { var _n=localStorage.getItem(LS_NOTES); if(_n) tickerNotes=JSON.parse(_n); } catch(e){}
+
+// YİÜFE aylık endeks verisi: { 'YYYY-MM': value }
+var LS_YUFE = 'portfolio_yufe_v1';
+// TÜİK Yİ-ÜFE (Yurt İçi ÜFE) aylık endeks değerleri — GVK 81/3 endeksleme için
+var yufeData = {};
+try { var _yf=localStorage.getItem(LS_YUFE); if(_yf) yufeData=JSON.parse(_yf); } catch(e){}
+function saveYufe(){ try{localStorage.setItem(LS_YUFE,JSON.stringify(yufeData));}catch(e){} }
+// Elle girilmemiş aylar için TÜİK değerlerini önyükle
+(function(){
+  var changed=false;
+  Object.keys(TUIK_YUFE).forEach(function(m){
+    if(!yufeData[m]){ yufeData[m]=TUIK_YUFE[m]; changed=true; }
+  });
+  if(changed) saveYufe();
+})();
+
+// Manuel vergi matrah overrides: { txId: tryValue } (endeksleme için)
+var vergiOverride = {};
+try { var _vo=localStorage.getItem(LS_VERGI_OVERRIDE); if(_vo) vergiOverride=JSON.parse(_vo); } catch(e){}
+
+function saveTx()    { try{localStorage.setItem(LS_TX,    JSON.stringify(txData));}catch(e){} }
+function saveKur()   { try{localStorage.setItem(LS_KUR,   JSON.stringify(kurData));}catch(e){} }
+function saveTax()   { try{localStorage.setItem(LS_TAX,   JSON.stringify(taxExtra));}catch(e){} }
+function savePrices(){ try{localStorage.setItem(LS_PRICE, JSON.stringify(prices));}catch(e){} }
+function saveNotes()     { try{localStorage.setItem(LS_NOTES,     JSON.stringify(tickerNotes));}catch(e){} }
+function saveDayChange() { try{localStorage.setItem(LS_DAYCHANGE, JSON.stringify(dayChange));}catch(e){} }
+function saveVergiOverride(){ try{localStorage.setItem(LS_VERGI_OVERRIDE,JSON.stringify(vergiOverride));}catch(e){} }
+
+// IBKR Import — real trades with commissions
+//
+// MALIYET KONVANSIYONU — opsiyon atamasindan (assignment/exercise) gelen lotlar
+// assigned:true ile isaretlidir. Bu lotlarda maliyet (satista hasilat) STRIKE
+// fiyatidir, yani fiilen odenen/alinan tutar. IBKR kendi raporunda opsiyon
+// primini hisse maliyetine mahsup eder (or. MU 257.50 -> 253.028,
+// RCAT 10.50 -> 10.0305); burada bilerek mahsup edilmez, cunku prim
+// OptionFlow uygulamasinda ayrica vergilendiriliyor — aksi halde ayni prim
+// iki kez hesaba girer. Kullanici 2026-12-12'de bu yaklasimi onayladi.
+// Seed yeniden uretilirse bu konvansiyon korunmalidir.
+if (!txData.length || localStorage.getItem(LS_SEED_VER) !== CURRENT_SEED_VER) {
+  // Seed degisiminde mevcut islemler uzerine yazilir; once emniyet kopyasi al
+  if (txData.length) {
+    try { localStorage.setItem(LS_TX_PREV, JSON.stringify({
+      savedAt: new Date().toISOString(),
+      fromSeedVer: localStorage.getItem(LS_SEED_VER) || '(bilinmiyor)',
+      tx: txData
+    })); } catch(e) {}
+  }
+  txData  = JSON.parse(JSON.stringify(IBKR_SEED_TX));
+  prices  = JSON.parse(JSON.stringify(IBKR_SEED_PRICES));
+  saveTx(); savePrices();
+  try { localStorage.setItem(LS_SEED_VER, CURRENT_SEED_VER); } catch(e) {}
+}

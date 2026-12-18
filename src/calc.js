@@ -1,0 +1,383 @@
+// Bu dosya index.html'den Faz 1'de ayrildi. Icerik birebir tasindi.
+// Saf hesaplama katmani: DOM'a dokunmaz.
+// ─── SECTOR COLOR MAP ─────────────────
+var SECTOR_COLORS = {
+  'Teknoloji':    {color:'#0284C7', bg:'rgba(2,132,199,.12)'},
+  'E-Ticaret':    {color:'#7C3AED', bg:'rgba(124,58,237,.12)'},
+  'Sosyal Medya': {color:'#DB2777', bg:'rgba(219,39,119,.12)'},
+  'Finans':       {color:'#D97706', bg:'rgba(217,119,6,.12)'},
+  'Sağlık':       {color:'#059669', bg:'rgba(5,150,105,.12)'},
+  'Enerji':       {color:'#EA580C', bg:'rgba(234,88,12,.12)'},
+  'Diğer':        {color:'#64748B', bg:'rgba(136,146,164,.12)'},
+};
+var TICKER_PALETTE = [
+  '#059669','#0284C7','#7C3AED','#DB2777','#D97706',
+  '#EA580C','#0D9488','#60A5FA','#E879F9','#D97706',
+];
+var _tickerColors = {};
+function tickerColor(t){
+  if(!_tickerColors[t]){
+    var keys=Object.keys(_tickerColors);
+    _tickerColors[t]=TICKER_PALETTE[keys.length%TICKER_PALETTE.length];
+  }
+  return _tickerColors[t];
+}
+
+// ─── HELPERS ─────────────────────────
+function fmt$(v){return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2}).format(v);}
+function fmtTRY(v){return v.toLocaleString('tr-TR',{minimumFractionDigits:0,maximumFractionDigits:0})+' ₺';}
+function fmtPct(v){return (v>=0?'+':'')+v.toFixed(2)+'%';}
+// Adet gosterimi: kesirli lotlarda yuvarlama artiklarini temizler (1199.999999 -> 1.200)
+function fmtQty(v){
+  var n=+v||0, r=Math.round(n*1e6)/1e6;
+  if(Math.abs(r-Math.round(r))<1e-4) return Math.round(r).toLocaleString('tr-TR');
+  return r.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function getEffectivePriceForTicker(ticker, fallback){
+  var regular = prices[ticker];
+  var dc = dayChange[ticker];
+  if(dc){
+    var state = dc.marketState || 'CLOSED';
+    if(state === 'PRE' && dc.preMarketPrice != null && Number(dc.preMarketPrice) > 0){
+      return Number(dc.preMarketPrice);
+    }
+    if((state === 'POST' || state === 'CLOSED') && dc.postMarketPrice != null && Number(dc.postMarketPrice) > 0){
+      return Number(dc.postMarketPrice);
+    }
+  }
+  if(regular != null && Number(regular) > 0) return Number(regular);
+  return fallback;
+}
+function escHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function getKur(date){
+  if(!date) return null;
+  var d=date.substring(0,10);
+  if(kurData[d]) return kurData[d];
+  var keys=Object.keys(kurData).sort(); var best=null;
+  for(var i=0;i<keys.length;i++){if(keys[i]<=d)best=kurData[keys[i]];else break;}
+  return best;
+}
+
+// ─── LOT TÜKETİMİ (FIFO veya elle lot seçimi) ─────────────────────────
+// Bir satış işlemi için kuyruktan hangi lotların tüketileceğini belirler.
+// tx.lotMatch varsa (broker'da elle lot seçimi yapıldıysa) o sıra kullanılır,
+// yoksa FIFO (en eski lot önce) uygulanır.
+// queue elemanları: {qty, remaining, price, komisyon, date}
+// Döner: [{qty, price, komisyon, date, lotQty}]  (tüketilen parçalar)
+function consumeLots(queue, tx){
+  var consumed=[];
+  function take(lot, n){
+    if(n<=0) return 0;
+    var t=Math.min(lot.remaining, n);
+    if(t<=0) return 0;
+    consumed.push({qty:t, price:lot.price, komisyon:lot.komisyon, date:lot.date, lotQty:lot.qty, assigned:!!lot.assigned});
+    lot.remaining-=t;
+    return t;
+  }
+  var toSell=tx.qty;
+
+  // 1) Elle lot seçimi — belirtilen tarihteki lotlardan sırayla tüket
+  if(tx.lotMatch && tx.lotMatch.length){
+    for(var m=0;m<tx.lotMatch.length&&toSell>0;m++){
+      var want=tx.lotMatch[m].qty, d=tx.lotMatch[m].date;
+      for(var i=0;i<queue.length&&want>0&&toSell>0;i++){
+        if(queue[i].date!==d || queue[i].remaining<=0) continue;
+        var got=take(queue[i], Math.min(want,toSell));
+        want-=got; toSell-=got;
+      }
+    }
+  }
+
+  // 2) Kalan varsa (veya lotMatch yoksa) FIFO ile tamamla
+  for(var j=0;j<queue.length&&toSell>0;j++){
+    if(queue[j].remaining<=0) continue;
+    toSell-=take(queue[j], toSell);
+  }
+  return consumed;
+}
+
+// ─── COMPUTE HOLDINGS ────────────────
+function computeHoldings(){
+  var map={};
+  txData.forEach(function(tx){
+    if(!map[tx.ticker]) map[tx.ticker]={ticker:tx.ticker,sector:tx.sector||'Diğer',qty:0,totalCost:0,totalKomisyon:0,sells:[]};
+    var h=map[tx.ticker];
+    if(tx.side==='buy'){
+      h.qty+=tx.qty;
+      h.totalCost+=tx.qty*tx.price+tx.komisyon;
+      h.totalKomisyon+=tx.komisyon;
+    } else {
+      h.qty-=tx.qty;
+      h.sells.push(tx);
+    }
+  });
+  // Filter out fully sold
+  var result=[];
+  Object.keys(map).forEach(function(t){
+    var h=map[t];
+    if(h.qty>0){
+      // Satışları lotlardan tüket (elle lot seçimi varsa o, yoksa FIFO),
+      // kalan lotların ağırlıklı ortalamasını maliyet olarak al
+      var tickerTx=txData.filter(function(tx){return tx.ticker===t;}).slice().sort(function(a,b){
+        var d=(a.date||'').localeCompare(b.date||'');
+        return d!==0?d:(a.side==='buy'?-1:1); // aynı günde alım önce
+      });
+      var fifoQueue=[]; // {qty, remaining, price, komisyon, date}
+      tickerTx.forEach(function(tx){
+        if(tx.side==='buy'){
+          fifoQueue.push({qty:tx.qty, remaining:tx.qty, price:tx.price, komisyon:tx.komisyon||0, date:tx.date});
+        } else {
+          consumeLots(fifoQueue, tx);
+        }
+      });
+      var remainingCost=0, remainingQty=0;
+      fifoQueue.forEach(function(lot){
+        if(lot.remaining>0){
+          var proratedKom=lot.qty>0?lot.komisyon*(lot.remaining/lot.qty):0;
+          remainingCost+=lot.remaining*lot.price+proratedKom;
+          remainingQty+=lot.remaining;
+        }
+      });
+      h.avgCost=remainingQty>0?remainingCost/remainingQty:0;
+      h.currentPrice=getEffectivePriceForTicker(t,h.avgCost);
+      h.marketValue=h.qty*h.currentPrice;
+      h.costBasis=h.qty*h.avgCost;
+      h.unrealizedPnl=h.marketValue-h.costBasis;
+      h.unrealizedPct=h.costBasis>0?(h.unrealizedPnl/h.costBasis)*100:0;
+      result.push(h);
+    }
+  });
+  return result;
+}
+
+// --- yufePrevMonthKey (index.html icinden tasindi) ---
+function yufePrevMonthKey(dateStr){
+  if(!dateStr) return null;
+  var p=dateStr.split('-'); if(p.length<2) return null;
+  var yr=parseInt(p[0]), mo=parseInt(p[1]);
+  mo--; if(mo<1){mo=12;yr--;}
+  return yr+'-'+(mo<10?'0':'')+mo;
+}
+
+// --- calcLotYufe (index.html icinden tasindi) ---
+function calcLotYufe(buyDate, sellDate){
+  var openKey=yufePrevMonthKey(buyDate);
+  var closeKey=yufePrevMonthKey(sellDate);
+  if(!openKey||!closeKey) return {eligible:false,reason:'tarih eksik'};
+  var openIdx=yufeData[openKey];
+  var closeIdx=yufeData[closeKey];
+  if(!openIdx) return {eligible:false,reason:'alım öncesi ay endeksi eksik ('+openKey+')',openKey:openKey,closeKey:closeKey};
+  if(!closeIdx) return {eligible:false,reason:'satış öncesi ay endeksi eksik ('+closeKey+')',openKey:openKey,closeKey:closeKey};
+  var ratio=closeIdx/openIdx;
+  var increase=(ratio-1)*100;
+  if(increase<=10) return {eligible:false,reason:'artış %'+increase.toFixed(1)+' ≤ %10',ratio:ratio,increase:increase,openKey:openKey,closeKey:closeKey,openIdx:openIdx,closeIdx:closeIdx};
+  return {eligible:true,ratio:ratio,increase:increase,openKey:openKey,closeKey:closeKey,openIdx:openIdx,closeIdx:closeIdx};
+}
+
+// --- veriDenetle (index.html icinden tasindi) ---
+function veriDenetle(yil){
+  yil = yil || '2026';
+  var EPS=1e-4, out={yil:yil, neg:[], noCost:[], partial:[], noKur:[], noYufe:[], noPrice:[]};
+  var g={};
+  txData.forEach(function(t){
+    var k=(t.owner||'eda')+'|'+t.ticker;
+    (g[k]=g[k]||[]).push(t);
+  });
+  Object.keys(g).forEach(function(k){
+    var own=k.split('|')[0], tk=k.split('|')[1];
+    var list=g[k].slice().sort(function(a,b){
+      var d=(a.date||'').localeCompare(b.date||'');
+      return d!==0?d:(a.side==='buy'?-1:1);
+    });
+    var q=[], pos=0;
+    list.forEach(function(t){
+      if((getKur(t.date)||0)===0) out.noKur.push({own:own,tk:tk,date:t.date,side:t.side});
+      if(t.side==='buy'){ q.push({qty:t.qty,price:t.price,komisyon:t.komisyon,date:t.date,remaining:t.qty}); pos+=t.qty; return; }
+      pos-=t.qty;
+      if(pos<-EPS) out.neg.push({own:own,tk:tk,date:t.date,qty:t.qty,eksik:Math.abs(pos)});
+      var c=consumeLots(q,t);
+      var got=c.reduce(function(s,l){return s+l.qty;},0);
+      if(got<EPS) out.noCost.push({own:own,tk:tk,date:t.date,qty:t.qty});
+      else if(got<t.qty-EPS) out.partial.push({own:own,tk:tk,date:t.date,qty:t.qty,maliyetli:got});
+      if(t.date.indexOf(yil)===0){
+        c.forEach(function(l){
+          var y=calcLotYufe(l.date,t.date);
+          if(y && y.reason && y.reason.indexOf('endeksi eksik')>-1)
+            out.noYufe.push({own:own,tk:tk,lot:l.date,sell:t.date,reason:y.reason});
+        });
+      }
+    });
+  });
+  computeHoldings().forEach(function(h){
+    if(!h.currentPrice) out.noPrice.push({tk:h.ticker,qty:h.qty});
+  });
+  // Secili yili etkileyenler
+  function inYil(a){ return a.filter(function(x){ return (x.date||x.sell||'').indexOf(yil)===0; }); }
+  out.yilNeg=inYil(out.neg); out.yilNoCost=inYil(out.noCost); out.yilPartial=inYil(out.partial);
+  out.toplamIslem=txData.length;
+  out.hisseSayisi=Object.keys(g).reduce(function(a,k){ var t=k.split('|')[1]; if(a.indexOf(t)<0) a.push(t); return a; },[]).length;
+  return out;
+}
+
+// --- computeModifiedDietz (index.html icinden tasindi) ---
+function computeModifiedDietz(periodStart) {
+  var today = new Date(); today.setHours(0,0,0,0);
+  var ps = new Date(periodStart); ps.setHours(0,0,0,0);
+  var startStr = ps.toISOString().split('T')[0];
+  var periodDays = (today - ps) / 86400000;
+  if (periodDays <= 0) return null;
+
+  var tickerMap = {};
+  txData.forEach(function(tx) {
+    if (!tickerMap[tx.ticker]) tickerMap[tx.ticker] = { pre: [], during: [] };
+    if (tx.date < startStr) tickerMap[tx.ticker].pre.push(tx);
+    else                    tickerMap[tx.ticker].during.push(tx);
+  });
+
+  var bmv = 0, emv = 0, totalCF = 0, weightedCF = 0;
+
+  Object.keys(tickerMap).forEach(function(ticker) {
+    var d = tickerMap[ticker];
+
+    // Portfolio value at start of period (cost-basis approximation)
+    var qty = 0, cost = 0;
+    d.pre.forEach(function(tx) {
+      if (tx.side === 'buy') {
+        cost += tx.qty * tx.price + (tx.komisyon || 0);
+        qty  += tx.qty;
+      } else if (qty > 0) {
+        var ratio = Math.min(tx.qty / qty, 1);
+        cost = cost * (1 - ratio);
+        qty  = Math.max(0, qty - tx.qty);
+      }
+    });
+    bmv += Math.max(0, qty) * (qty > 0 ? cost / qty : 0);
+
+    // Cash flows during period
+    d.during.forEach(function(tx) {
+      var txDate = new Date(tx.date + 'T00:00:00'); txDate.setHours(0,0,0,0);
+      var elapsed = (txDate - ps) / 86400000;
+      var wi = Math.max(0, (periodDays - elapsed) / periodDays);
+      var cf = tx.side === 'buy'
+        ?  (tx.qty * tx.price + (tx.komisyon || 0))
+        : -(tx.qty * tx.price - (tx.komisyon || 0));
+      totalCF    += cf;
+      weightedCF += wi * cf;
+    });
+
+    // Current market value
+    var currentQty = 0;
+    d.pre.concat(d.during).forEach(function(tx) {
+      currentQty += tx.side === 'buy' ? tx.qty : -tx.qty;
+    });
+    emv += Math.max(0, currentQty) * getEffectivePriceForTicker(ticker, 0);
+  });
+
+  var denom = bmv + weightedCF;
+  if (denom <= 0) return null;
+  return (emv - bmv - totalCF) / denom * 100;
+}
+
+// --- Vergi motoru (Faz 1'de renderVergi icinden ayrildi) ---
+// Turk mevzuatina gore kisi ve yil bazli matrah satirlarini uretir.
+// Saf: DOM'a dokunmaz, yalnizca txData / kurData / yufeData okur.
+function computeVergiRows(owner, yil){
+  // Kişiye göre filtrele
+  var allTx = ((txData && txData.length) ? txData : (typeof IBKR_SEED_TX!=='undefined' ? IBKR_SEED_TX : []))
+    .filter(function(tx){ return (tx.owner||'eda') === owner; });
+
+  // ── FIFO vergi hesabı (Türk mevzuatı) ──────────────────────────────
+  // Her ticker için alış lotları eski→yeni sırayla tüketilir.
+  // Her lot kendi alış tarihi kuruyla TRY'ye çevrilir.
+  // Matrah = satış geliri (TRY) − FIFO alış maliyeti (TRY)
+  var rows = [];
+  var tickers = [];
+  allTx.forEach(function(tx){ if(tickers.indexOf(tx.ticker)<0) tickers.push(tx.ticker); });
+
+  tickers.forEach(function(ticker){
+    var tickerTx = allTx
+      .filter(function(tx){ return tx.ticker===ticker; })
+      .sort(function(a,b){
+        var d=a.date.localeCompare(b.date);
+        return d!==0 ? d : (a.side==='buy'?-1:1); // aynı günde alım önce
+      });
+
+    var queue=[]; // Lot kuyruğu: {qty, price, komisyon, date, remaining}
+
+    tickerTx.forEach(function(tx){
+      if(tx.side==='buy'){
+        queue.push({qty:tx.qty,price:tx.price,komisyon:tx.komisyon,date:tx.date,remaining:tx.qty,assigned:!!tx.assigned});
+        return;
+      }
+      // SELL: lotları tüket — elle lot seçimi varsa o sıra, yoksa FIFO
+      var consumed=consumeLots(queue, tx);
+      var lotSecimi=!!(tx.lotMatch&&tx.lotMatch.length);
+
+      // Yıl filtresi — lotlar her zaman tüketilir, tabloya sadece seçili yıl eklenir
+      var inPeriod=(yil==='Tümü')||tx.date.startsWith(yil);
+      if(!inPeriod) return;
+
+      // Her tüketilen lotun TRY maliyeti kendi alış tarihinin kuru ile
+      // YİÜFE endeksleme: artış >%10 ise o lotun maliyeti × (kapanış öncesi ay / alış öncesi ay)
+      var yufeApplied=false; var yufeRatios=[];
+      var totalBuyTRY=consumed.reduce(function(s,lot){
+        var kur=getKur(lot.date)||0;
+        if(kur===0) return s;
+        var pk=lot.lotQty>0?lot.komisyon*(lot.qty/lot.lotQty):0;
+        var baseCost=(lot.qty*lot.price+pk)*kur;
+        // YİÜFE hesapla
+        var yIdx=calcLotYufe(lot.date,tx.date);
+        if(yIdx.eligible){
+          baseCost=baseCost*yIdx.ratio;
+          yufeApplied=true;
+          yufeRatios.push(yIdx.ratio);
+        }
+        return s+baseCost;
+      },0);
+      var missingBuyKur=consumed.some(function(lot){return (getKur(lot.date)||0)===0;});
+      // Ortalama endeksleme oranı (gösterim için)
+      var yufeAvgRatio=yufeRatios.length>0?yufeRatios.reduce(function(a,b){return a+b;},0)/yufeRatios.length:null;
+
+      var sellKur=getKur(tx.date)||0;
+      var sellRevenueTRY=sellKur>0?(tx.qty*tx.price-tx.komisyon)*sellKur:null;
+      var matrahTRY=(sellRevenueTRY!==null&&!missingBuyKur&&totalBuyTRY>0)
+        ?sellRevenueTRY-totalBuyTRY:null;
+
+      // Tablo icin: alis tarih araligi, agirlikli alis kuru, tutarlar
+      var buyDates=[];
+      consumed.forEach(function(l){ if(buyDates.indexOf(l.date)<0) buyDates.push(l.date); });
+      buyDates.sort();
+      var _w=0,_wk=0;
+      consumed.forEach(function(l){
+        var k=getKur(l.date)||0; var v=l.qty*l.price;
+        if(k>0){ _w+=v; _wk+=v*k; }
+      });
+      var buyRate=_w>0?_wk/_w:0;
+      var buyUSD=consumed.reduce(function(s,l){
+        return s+l.qty*l.price+(l.lotQty>0?l.komisyon*(l.qty/l.lotQty):0); },0);
+      var sellUSD=tx.qty*tx.price-tx.komisyon;
+
+      var avgCostUSD=consumed.length>0
+        ?consumed.reduce(function(s,lot){return s+lot.qty*lot.price;},0)/tx.qty:0;
+      var pnlUSD=(tx.qty*tx.price-tx.komisyon)-tx.qty*avgCostUSD;
+      var buyKomisyon=consumed.reduce(function(s,lot){
+        return s+(lot.lotQty>0?lot.komisyon*(lot.qty/lot.lotQty):0);
+      },0);
+
+      rows.push({
+        atamaLot:consumed.some(function(l){return l.assigned;}), atamaSatis:!!tx.assigned,
+        sell:tx, avgCostUSD:avgCostUSD,
+        avgCostTRY:tx.qty>0?totalBuyTRY/tx.qty:0,
+        pnlUSD:pnlUSD, sellKur:sellKur,
+        matrahTRY:matrahTRY, buyKomisyon:buyKomisyon,
+        missingBuyKur:missingBuyKur, kur:sellKur,
+        yufeApplied:yufeApplied, yufeAvgRatio:yufeAvgRatio,
+        lotSecimi:lotSecimi,
+        buyDates:buyDates, buyRate:buyRate, buyUSD:buyUSD, sellUSD:sellUSD
+      });
+    });
+  });
+
+  rows.sort(function(a,b){return a.sell.date.localeCompare(b.sell.date);});
+  return rows;
+}

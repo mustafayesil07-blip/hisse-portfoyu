@@ -1,6 +1,5 @@
 // Uygulamanin hesaplama katmanini DOM olmadan calistiran test kosumu.
-// Faz 1'den sonra bu dosya src/calc.js'i dogrudan import edecek; su an
-// monolitik index.html icindeki satir ici <script> bloklarini yukluyor.
+// Faz 1'den sonra ayrilmis kaynak dosyalarini index.html'deki sirayla yukler.
 import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
@@ -18,12 +17,20 @@ function makeEl() {
   };
 }
 
+/** index.html'in yukledigi sirayla, ayni siralamayla. boot.js atlanir (yalniz SW kaydi). */
+export const SOURCES = [
+  'data/market-data.js',
+  'data/seed.js',
+  'src/store.js',
+  'src/calc.js',
+  'src/ui.js',
+];
+
 /** Uygulamayi bos localStorage ile yukler, calisma baglamini dondurur. */
-export function loadApp({ storage = {} } = {}) {
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const re = /<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g;
-  let code = '', m;
-  while ((m = re.exec(html))) code += m[1] + '\n';
+export function loadApp({ storage = {}, sources = SOURCES } = {}) {
+  const code = sources
+    .map(f => `// ===== ${f} =====\n` + fs.readFileSync(path.join(ROOT, f), 'utf8'))
+    .join('\n');
 
   const nodes = Object.create(null);
   const ctx = {
