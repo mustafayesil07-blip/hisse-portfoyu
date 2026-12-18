@@ -8,10 +8,8 @@ function go(name){
   document.getElementById('screen-'+name).classList.add('on');
   document.getElementById('nav-'+name).classList.add('on');
   curScreen=name;
-  if(name==='dist')    renderDist();
   if(name==='tx')      renderTx('all');
   if(name==='vergi')   renderVergi();
-  if(name==='metrics') renderMetrics();
 }
 
 // ─── FAB ─────────────────────────────
@@ -187,8 +185,6 @@ function fetchAllPrices() {
       _lastPriceUpdate = new Date();
       if (updated > 0) savePriceUpdatedAt(_lastPriceUpdate.toISOString());
       renderPortfolio();
-      if (curScreen === 'dist')    renderDist();
-      if (curScreen === 'metrics') renderMetrics();
       var total = tickers.length;
       if (updated === 0) {
         fiyatDurum('Fiyat alınamadı', 'var(--rose)', false);
@@ -411,7 +407,6 @@ function doHoldingTrade(ticker, side){
   document.querySelector('.overlay').remove();
   renderPortfolio();
   if(curScreen==='tx') renderTx();
-  if(curScreen==='dist') renderDist();
 }
 
 function doHoldingEdit(ticker){
@@ -426,7 +421,6 @@ function doHoldingEdit(ticker){
   }
   document.querySelector('.overlay').remove();
   renderPortfolio();
-  if(curScreen==='dist') renderDist();
 }
 
 function deleteHolding(ticker){
@@ -455,7 +449,6 @@ function deleteHolding(ticker){
     m2.remove();
     document.querySelectorAll('.overlay').forEach(function(o){ o.remove(); });
     renderPortfolio();
-    if(curScreen==='dist') renderDist();
   };
 }
 
@@ -593,7 +586,10 @@ function renderPortfolio(){
     '</div>';
   }).join('');
 
-  renderAlloc(holdings, totalMV);
+  // Dagilim ve analiz artik ayri sekme degil, bu ekranin bolumleri
+  renderDagilim();
+  analizDurumuUygula();
+  renderAnaliz();
 }
 
 // Sembolun sirket adi — fiyat guncellemesinde Yahoo'dan gelir, yoksa bos.
@@ -637,68 +633,103 @@ function renderAlloc(holdings, totalMV){
 }
 
 // ─── DISTRIBUTION SCREEN ──────────────
+// ─── DAGILIM (portfoy ekraninin bir bolumu) ───────────────────────────
+// Sektor ve hisse kirilimi ayni bolumde; segment ile gecis yapilir.
 var pieChartInst=null;
-function renderDist(){
-  var holdings=computeHoldings();
+var LS_DAG_GORUNUM='portfolio_dag_gorunum_v1';
+var curDagGorunum='sektor';
+try{ var _dg=localStorage.getItem(LS_DAG_GORUNUM); if(_dg==='hisse'||_dg==='sektor') curDagGorunum=_dg; }catch(e){}
+
+function dagGorunumSec(v){
+  curDagGorunum = (v==='hisse') ? 'hisse' : 'sektor';
+  try{ localStorage.setItem(LS_DAG_GORUNUM, curDagGorunum); }catch(e){}
+  renderDagilim();
+}
+
+function dagSatir(ad, renk, pay, tutar, altSatir){
+  return '<div class="dag-satir">'+
+    '<span class="dag-nokta" style="background:'+renk+'"></span>'+
+    '<div class="dag-ad">'+escHtml(ad)+
+      (altSatir?'<div class="dag-alt">'+altSatir+'</div>':'')+
+    '</div>'+
+    '<div class="dag-sag">'+
+      '<div class="dag-pay num">%'+pay.toFixed(1)+'</div>'+
+      '<div class="dag-tutar num">'+fmt$(tutar)+'</div>'+
+    '</div>'+
+  '</div>';
+}
+
+function renderDagilim(){
+  var holdings=computeHoldings(curOwnerFilter);
   var totalMV=holdings.reduce(function(s,h){return s+h.marketValue;},0);
 
-  var sub=document.getElementById('distSub');
-  if(sub) sub.textContent=holdings.length+' hisse · '+fmt$(totalMV);
-
-  // Pie chart
-  var labels=holdings.map(function(h){return h.ticker;});
-  var data=holdings.map(function(h){return h.marketValue;});
-  var colors=holdings.map(function(h){return tickerColor(h.ticker);});
-
-  // Chart.js yuklenemediyse (CDN kesintisi / ucak modu) yalnizca halka atlanir;
-  // liste ve sektor dagilimi calismaya devam eder.
-  var cv=document.getElementById('pieChart');
-  if(pieChartInst){ pieChartInst.destroy(); pieChartInst=null; }
-  if (typeof Chart !== 'undefined' && cv) {
-    pieChartInst=new Chart(cv.getContext('2d'),{
-      type:'doughnut',
-      data:{labels:labels,datasets:[{data:data,backgroundColor:colors,borderColor:temaTokeni('--surface-1','#FFFFFF'),borderWidth:2.5,hoverOffset:5}]},
-      options:{responsive:false,cutout:'62%',plugins:{legend:{display:false}}}
-    });
-  } else if (cv) {
-    cv.style.display='none';
-  }
-
-  // Legend
-  var leg=document.getElementById('pieLegend');
-  if(leg) leg.innerHTML=holdings.sort(function(a,b){return b.marketValue-a.marketValue;}).map(function(h){
-    var c=tickerColor(h.ticker); var pct=totalMV>0?h.marketValue/totalMV*100:0;
-    return '<div class="dl-item">'+
-      '<div class="dl-dot" style="background:'+c+'"></div>'+
-      '<span class="dl-name">'+h.ticker+'</span>'+
-      '<span class="dl-pct" style="color:'+c+'">'+pct.toFixed(1)+'%</span>'+
-    '</div>';
+  var seg=document.getElementById('dagSeg');
+  if(seg) seg.innerHTML=[{v:'sektor',l:'Sektör'},{v:'hisse',l:'Hisse'}].map(function(o){
+    return '<button onclick="dagGorunumSec(\''+o.v+'\')" aria-pressed="'+
+      (curDagGorunum===o.v?'true':'false')+'">'+o.l+'</button>';
   }).join('');
 
-  // Sector grid
+  var sektorKutu=document.getElementById('dagSektor');
+  var hisseKutu=document.getElementById('dagHisse');
+  if(sektorKutu) sektorKutu.hidden = (curDagGorunum!=='sektor');
+  if(hisseKutu)  hisseKutu.hidden  = (curDagGorunum!=='hisse');
+
+  // Sektor kirilimi
   var secMap={};
   holdings.forEach(function(h){
-    if(!secMap[h.sector]) secMap[h.sector]={name:h.sector,mv:0,tickers:[]};
+    if(!secMap[h.sector]) secMap[h.sector]={ad:h.sector,mv:0,semboller:[]};
     secMap[h.sector].mv+=h.marketValue;
-    secMap[h.sector].tickers.push(h.ticker);
+    secMap[h.sector].semboller.push(h.ticker);
   });
-  var sectors=Object.values(secMap).sort(function(a,b){return b.mv-a.mv;});
-  var sg=document.getElementById('sectorGrid');
-  if(sg) sg.innerHTML=sectors.map(function(s){
-    var pct=totalMV>0?s.mv/totalMV*100:0;
-    var sc=sektorStil(s.name);
-    return '<div class="sec-card">'+
-      '<div class="sc-top">'+
-        '<span class="sc-name">'+s.name+'</span>'+
-        '<span class="sc-pct" style="color:'+sc.color+'">'+pct.toFixed(1)+'%</span>'+
-      '</div>'+
-      '<div class="sc-bar"><div class="sc-fill" style="width:'+pct+'%;background:linear-gradient(90deg,'+sc.color+','+sc.color+'88)"></div></div>'+
-      '<div class="sc-tickers">'+
-        s.tickers.map(function(t){return '<span class="sc-tag" style="background:'+sc.bg+';color:'+sc.color+'">'+t+'</span>';}).join('')+
-      '</div>'+
-      '<div style="font-size:11px;color:var(--ink2);margin-top:6px;font-weight:500">'+fmt$(s.mv)+'</div>'+
-    '</div>';
-  }).join('');
+  var sektorler=Object.keys(secMap).map(function(k){return secMap[k];})
+    .sort(function(a,b){return b.mv-a.mv;});
+
+  var sub=document.getElementById('dagSub');
+  if(sub) sub.textContent = (curDagGorunum==='sektor')
+    ? sektorler.length+' sektör'
+    : holdings.length+' hisse';
+
+  renderAlloc(holdings, totalMV);
+
+  var sl=document.getElementById('sektorListesi');
+  if(sl) sl.innerHTML = sektorler.length
+    ? sektorler.map(function(x){
+        var sc=sektorStil(x.ad);
+        var pay=totalMV>0?x.mv/totalMV*100:0;
+        return dagSatir(x.ad, sc.color, pay, x.mv, x.semboller.join(' · '));
+      }).join('')
+    : '<div class="empty" style="padding:20px 0">Pozisyon yok</div>';
+
+  // Hisse kirilimi
+  var sirali=holdings.slice().sort(function(a,b){return b.marketValue-a.marketValue;});
+  var hl=document.getElementById('hisseListesi');
+  if(hl) hl.innerHTML = sirali.length
+    ? sirali.map(function(h){
+        var pay=totalMV>0?h.marketValue/totalMV*100:0;
+        return dagSatir(h.ticker, tickerColor(h.ticker), pay, h.marketValue,
+          fmtQty(h.qty)+' adet · '+fmt$(h.currentPrice));
+      }).join('')
+    : '<div class="empty" style="padding:20px 0">Pozisyon yok</div>';
+
+  // Halka yalnizca hisse gorunumu acikken cizilir.
+  // Chart.js yuklenemediyse (ucak modu) liste calismaya devam eder.
+  var cv=document.getElementById('pieChart');
+  if(pieChartInst){ pieChartInst.destroy(); pieChartInst=null; }
+  if(curDagGorunum==='hisse' && cv){
+    if(typeof Chart!=='undefined' && sirali.length){
+      cv.style.display='';
+      pieChartInst=new Chart(cv.getContext('2d'),{
+        type:'doughnut',
+        data:{labels:sirali.map(function(h){return h.ticker;}),
+              datasets:[{data:sirali.map(function(h){return h.marketValue;}),
+                         backgroundColor:sirali.map(function(h){return tickerColor(h.ticker);}),
+                         borderColor:temaTokeni('--surface-1','#FFFFFF'),borderWidth:2.5,hoverOffset:5}]},
+        options:{responsive:false,cutout:'64%',plugins:{legend:{display:false}}}
+      });
+    } else {
+      cv.style.display='none';
+    }
+  }
 }
 
 // ─── TRANSACTIONS ─────────────────────
@@ -1096,7 +1127,6 @@ function kisiSecici(){
 function kisiSec(v){
   setOwnerFilter(v || null);
   renderPortfolio();
-  if (typeof renderMetrics === 'function' && document.getElementById('screen-metrics')) renderMetrics();
   ayarlarTazele();
 }
 
@@ -1560,9 +1590,7 @@ function saveTrade(){
 function islemSonrasiTazele(){
   renderPortfolio();
   if(curScreen==='tx')      renderTx();
-  if(curScreen==='dist')    renderDist();
   if(curScreen==='vergi')   renderVergi();
-  if(curScreen==='metrics') renderMetrics();
 }
 
 // ─── RESET ───────────────────────────
@@ -1617,26 +1645,49 @@ function resetAll(){
 // ─── TIME WEIGHTED RETURN (Modified Dietz) ───────────────────────
 
 // ─── METRİKLER ───────────────────────
-function renderMetrics(){
-  var holdings = computeHoldings();
+// ─── ANALIZ (portfoy ekraninin acilir bolumu) ─────────────────────────
+// Eski Metrik sekmesinin icerigi. Varsayilan kapali; durum hatirlanir.
+var LS_ANALIZ_ACIK='portfolio_analiz_acik_v1';
+var analizAcik=false;
+try{ analizAcik = localStorage.getItem(LS_ANALIZ_ACIK)==='1'; }catch(e){}
+
+function analizAcKapa(){
+  analizAcik=!analizAcik;
+  try{ localStorage.setItem(LS_ANALIZ_ACIK, analizAcik?'1':'0'); }catch(e){}
+  analizDurumuUygula();
+  if(analizAcik) renderAnaliz();
+}
+function analizDurumuUygula(){
+  var b=document.getElementById('analizBaslik');
+  var i=document.getElementById('analizIcerik');
+  if(b) b.setAttribute('aria-expanded', analizAcik?'true':'false');
+  if(i) i.hidden=!analizAcik;
+}
+
+function renderAnaliz(){
+  var kutu=document.getElementById('analizIcerik');
+  if(!kutu || !analizAcik) return;
+
+  var holdings = computeHoldings(curOwnerFilter);
   var totalMV  = holdings.reduce(function(s,h){return s+h.marketValue;},0);
   var totalCost= holdings.reduce(function(s,h){return s+h.costBasis;},0);
-  var totalPnl = totalMV - totalCost;
-  var totalPct = totalCost>0 ? totalPnl/totalCost*100 : 0;
 
-  // TWR dönemleri
-  var _now = new Date();
-  // Portfoy ekraniyla ayni motor: hisse portfoyunun zaman agirlikli getirisi.
-  // Donem basi degeri gecmis fiyat serisinden gelir; seri yoksa '—'.
+  if(!holdings.length){
+    kutu.innerHTML='<div class="empty" style="padding:24px 0">Analiz için pozisyon yok</div>';
+    return;
+  }
+
+  // Zaman agirlikli getiri — portfoy grafigiyle ayni motor (computeTradeDietz).
+  // Donem basi degeri gecmis fiyat serisinden gelir; seri yoksa '—' yazilir,
+  // uydurma bir yuzde uretilmez.
+  var _now=new Date();
   function _twr(basTarih){
     try{
-      if(!Object.keys(priceHist).length)
-        return {deger:null, sebep:'Geçmiş fiyatlar indirilmedi'};
-      var bugun = new Date().toISOString().slice(0,10);
-      var g = isGunleri(basTarih, bugun);
+      if(!Object.keys(priceHist).length) return {deger:null, sebep:'Geçmiş fiyatlar indirilmedi'};
+      var g=isGunleri(basTarih, new Date().toISOString().slice(0,10));
       if(g.length<2) return {deger:null, sebep:'Dönem çok kısa'};
-      var r = buildPortfolioSeries(g, priceHist, curOwnerFilter);
-      var dolu = r.seri.filter(function(x){ return x.v>0; });
+      var r=buildPortfolioSeries(g, priceHist, curOwnerFilter);
+      var dolu=r.seri.filter(function(x){ return x.v>0; });
       if(dolu.length<2) return {deger:null, sebep:'Bu dönemde yeterli veri yok'};
       return computeTradeDietz(dolu[0].d, curOwnerFilter, dolu[0].v, dolu[dolu.length-1].v);
     } catch(e){ return {deger:null, sebep:'Hesaplanamadı'}; }
@@ -1649,163 +1700,120 @@ function renderMetrics(){
     });
     return ilk || (_now.getFullYear()+'-01-01');
   }
-  var _dMTD = _twr(_now.getFullYear()+'-'+String(_now.getMonth()+1).padStart(2,'0')+'-01');
-  var _dYTD = _twr(_now.getFullYear()+'-01-01');
-  var _dALL = _twr(_ilkIslemTarihi());
+  var gecmisVar = Object.keys(priceHist).length > 0;
+  var dMTD=_twr(_now.getFullYear()+'-'+String(_now.getMonth()+1).padStart(2,'0')+'-01');
+  var dYTD=_twr(_now.getFullYear()+'-01-01');
+  var dALL=_twr(_ilkIslemTarihi());
 
-  // Concentration risk: top holding weight
-  var weights = holdings.map(function(h){ return totalMV>0 ? h.marketValue/totalMV : 0; });
-  var maxWeight = weights.length ? Math.max.apply(null,weights)*100 : 0;
-  var topHolder = holdings.length ? holdings.reduce(function(a,b){ return a.marketValue>b.marketValue?a:b; }) : null;
-
-  // Herfindahl–Hirschman concentration index (0–1)
-  var hhi = weights.reduce(function(s,w){ return s+w*w; }, 0);
-  var hhiPct = hhi*100;
-
-  // Winners / Losers
-  var winners = holdings.filter(function(h){ return h.unrealizedPnl>0; });
-  var losers  = holdings.filter(function(h){ return h.unrealizedPnl<0; });
-  var winRate = holdings.length ? (winners.length/holdings.length*100) : 0;
-
-  // Sector diversification
-  var secMap = {};
-  holdings.forEach(function(h){
-    secMap[h.sector] = (secMap[h.sector]||0) + h.marketValue;
-  });
-  var secCount = Object.keys(secMap).length;
-  var maxSecPct = totalMV>0 ? Math.max.apply(null, Object.values(secMap).map(function(v){return v/totalMV*100;})) : 0;
-
-  // Best / worst positions
-  var sorted = holdings.slice().sort(function(a,b){return b.unrealizedPct-a.unrealizedPct;});
-  var best3  = sorted.slice(0,3);
-  var worst3 = sorted.slice(-3).reverse();
-
-  // Covered call opportunities
-  var ccOpp = holdings.filter(function(h){ return h.qty>=100; });
-
-  // Avg position size
-  var avgPos = holdings.length ? totalMV/holdings.length : 0;
-
-  // Largest drawdown position
-  var maxDrawdown = losers.length ? losers.reduce(function(a,b){ return a.unrealizedPct<b.unrealizedPct?a:b; }) : null;
-
-  var mc = document.getElementById('metricsContent');
-  if(!mc) return;
-
-  function mCard(label, value, sub, color){
-    color = color||'var(--sky)';
-    return '<div style="background:var(--s1);border:1px solid var(--rim);border-radius:14px;padding:14px 16px;box-shadow:var(--sh1)">'+
-      '<div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin-bottom:6px">'+label+'</div>'+
-      '<div style="font-size:20px;font-weight:800;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:'+color+'">'+value+'</div>'+
-      (sub?'<div style="font-size:10px;color:var(--ink3);margin-top:3px">'+sub+'</div>':'')+'</div>';
-  }
-
-  function rankBar(label, value, color, subtitle){
-    return '<div style="margin-bottom:12px">'+
-      '<div style="display:flex;justify-content:space-between;margin-bottom:5px">'+
-        '<span style="font-size:12px;font-weight:700;color:var(--ink)">'+label+'</span>'+
-        '<span style="font-size:12px;font-weight:700;color:'+color+'">'+value+'</span></div>'+
-      (subtitle?'<div style="font-size:10px;color:var(--ink3)">'+subtitle+'</div>':'')+'</div>';
-  }
-
-  // Risk level
-  var riskLabel, riskColor;
-  if(hhiPct>20){riskLabel='Yüksek Konsantrasyon';riskColor='var(--rose)';}
-  else if(hhiPct>10){riskLabel='Orta Konsantrasyon';riskColor='var(--amber)';}
-  else{riskLabel='İyi Çeşitlendirilmiş';riskColor='var(--emerald)';}
-
-  // Hesaplanamayan donemde '—' gosterilir ve nedeni hucrenin altinda yazar;
-  // uydurma bir yuzde uretilmez.
-  function twrCell(label, r) {
-    var val = r && typeof r.deger === 'number' ? r.deger : null;
-    var na = val === null;
-    var color = na ? 'var(--ink3)' : val >= 0 ? 'var(--emerald)' : 'var(--rose)';
-    var txt   = na ? '—' : (val >= 0 ? '+' : '') + val.toFixed(2) + '%';
-    var alt   = na && r && r.sebep
-      ? '<div style="font-size:8px;line-height:1.3;color:var(--ink3);margin-top:5px">'+escHtml(r.sebep)+'</div>'
-      : (!na ? '<div style="font-size:8px;color:var(--ink3);margin-top:5px">'+r.gun+' gün</div>' : '');
-    return '<div style="flex:1;text-align:center;padding:14px 8px">'+
-      '<div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin-bottom:8px">'+label+'</div>'+
-      '<div style="font-size:22px;font-weight:800;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:'+color+'">'+txt+'</div>'+
-      alt+
+  function twrHucre(etiket, r){
+    var v = (r && typeof r.deger==='number') ? r.deger : null;
+    var yok = v===null;
+    var renk = yok?'var(--label-3)':(v>=0?'var(--emerald)':'var(--rose)');
+    var txt  = yok?'—':((v>=0?'+':'')+v.toFixed(2)+'%');
+    var alt  = yok ? (r&&r.sebep?escHtml(r.sebep):'') : (r.gun+' gün');
+    return '<div class="an-twr-h">'+
+      '<div class="an-k">'+etiket+'</div>'+
+      '<div class="an-twr-v num" style="color:'+renk+'">'+txt+'</div>'+
+      '<div class="an-alt">'+alt+'</div>'+
     '</div>';
   }
 
-  mc.innerHTML =
-    // TWR card
-    '<div style="background:var(--s1);border:1px solid var(--rim);border-radius:14px;margin-bottom:16px;overflow:hidden;box-shadow:var(--sh1)">'+
-      '<div style="padding:12px 16px 0;font-size:11px;font-weight:800;color:var(--ink2);letter-spacing:.3px">⏱ Time Weighted Return</div>'+
-      '<div style="display:flex;gap:0">'+
-        twrCell('MTD', _dMTD)+
-        '<div style="width:1px;background:var(--rim);margin:12px 0"></div>'+
-        twrCell('YTD', _dYTD)+
-        '<div style="width:1px;background:var(--rim);margin:12px 0"></div>'+
-        twrCell('Başından beri', _dALL)+
+  // Yogunlasma: Herfindahl-Hirschman endeksi
+  var paylar=holdings.map(function(h){ return totalMV>0?h.marketValue/totalMV:0; });
+  var hhiPct=paylar.reduce(function(s,w){ return s+w*w; },0)*100;
+  var enBuyukPay=paylar.length?Math.max.apply(null,paylar)*100:0;
+  var enBuyuk=holdings.reduce(function(a,b){ return a.marketValue>b.marketValue?a:b; });
+  var secMap={};
+  holdings.forEach(function(h){ secMap[h.sector]=(secMap[h.sector]||0)+h.marketValue; });
+  var sektorSayi=Object.keys(secMap).length;
+  var enBuyukSekPay=totalMV>0?Math.max.apply(null,Object.keys(secMap).map(function(k){return secMap[k]/totalMV*100;})):0;
+
+  var riskEtiket, riskRenk;
+  if(hhiPct>20){ riskEtiket='Yüksek yoğunlaşma'; riskRenk='var(--rose)'; }
+  else if(hhiPct>10){ riskEtiket='Orta yoğunlaşma'; riskRenk='var(--amber)'; }
+  else { riskEtiket='İyi çeşitlendirilmiş'; riskRenk='var(--emerald)'; }
+
+  var kazanan=holdings.filter(function(h){ return h.unrealizedPnl>0; });
+  var kaybeden=holdings.filter(function(h){ return h.unrealizedPnl<0; });
+  var sirali=holdings.slice().sort(function(a,b){ return b.unrealizedPct-a.unrealizedPct; });
+  var enIyi=sirali.slice(0,3);
+  var enKotu=sirali.slice(-3).reverse().filter(function(h){ return h.unrealizedPnl<0; });
+  var ccFirsat=holdings.filter(function(h){ return h.qty>=100; });
+
+  function satir(ad, deger, renk, alt){
+    return '<div class="an-satir">'+
+      '<div class="an-ad">'+escHtml(ad)+(alt?'<div class="an-alt">'+alt+'</div>':'')+'</div>'+
+      '<div class="an-deger num" style="color:'+(renk||'var(--label-1)')+'">'+deger+'</div>'+
+    '</div>';
+  }
+  function perfSatir(h, renk){
+    return '<div class="an-satir">'+
+      '<div class="an-ad">'+h.ticker+
+        '<div class="an-alt">'+fmt$(h.avgCost)+' → '+fmt$(h.currentPrice)+'</div></div>'+
+      '<div class="an-deger num" style="color:'+renk+'">'+
+        (h.unrealizedPct>=0?'+':'')+h.unrealizedPct.toFixed(2)+'%'+
+        '<div class="an-alt num">'+(h.unrealizedPnl>=0?'+':'')+fmt$(h.unrealizedPnl)+'</div>'+
       '</div>'+
-      '<div style="padding:6px 16px 10px;font-size:9px;color:var(--ink3)">Modified Dietz · hisse portföyü; alım/satım akışları ağırlıklandırılır</div>'+
+    '</div>';
+  }
+
+  var toplamPnl=totalMV-totalCost;
+  var toplamPct=totalCost>0?toplamPnl/totalCost*100:0;
+  var kazanmaOrani=holdings.length?(kazanan.length/holdings.length*100):0;
+
+  kutu.innerHTML=
+    '<div class="an-grup">'+
+      '<div class="an-baslik">Zaman ağırlıklı getiri</div>'+
+      (gecmisVar
+        ? '<div class="an-twr">'+twrHucre('Bu ay',dMTD)+twrHucre('Yıl başından',dYTD)+twrHucre('Başından beri',dALL)+'</div>'+
+          '<div class="an-not">Modified Dietz — hisse portföyü; alım ve satım akışları ağırlıklandırılır.</div>'
+        // Gecmis seri olmadan donemsel getiri hesaplanamaz; uc kez ayni
+        // gerekceyi yazmak yerine indirmeyi tek dokunusla teklif ediyoruz.
+        : '<div class="an-not" style="margin-top:0">Dönemsel getiri için geçmiş kapanış fiyatları gerekiyor.</div>'+
+          '<button class="ayar-btn" onclick="perfGecmisiCek()">Geçmiş fiyatları indir</button>')+
     '</div>'+
 
-    // Summary grid
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:16px">'+
-      mCard('Toplam Getiri', (totalPct>=0?'+':'')+totalPct.toFixed(2)+'%', fmt$(totalPnl), totalPnl>=0?'var(--emerald)':'var(--rose)')+
-      mCard('Hisse Sayısı', holdings.length+' pozisyon', secCount+' farklı sektör', 'var(--sky)')+
-      mCard('Kazanan/Kaybeden', winners.length+' / '+losers.length, 'Win rate: '+winRate.toFixed(0)+'%', winRate>=50?'var(--emerald)':'var(--amber)')+
-      mCard('Ort. Pozisyon', fmt$(avgPos), 'Toplam: '+fmt$(totalMV), 'var(--violet)')+
+    '<div class="an-grup">'+
+      '<div class="an-baslik">Özet</div>'+
+      satir('Toplam getiri',(toplamPct>=0?'+':'')+toplamPct.toFixed(2)+'%',
+            toplamPnl>=0?'var(--emerald)':'var(--rose)', fmt$(toplamPnl))+
+      satir('Kazanan / kaybeden',kazanan.length+' / '+kaybeden.length,null,
+            'Kazanma oranı %'+kazanmaOrani.toFixed(0))+
+      satir('Ortalama pozisyon',fmt$(totalMV/holdings.length),null,
+            holdings.length+' pozisyon · '+sektorSayi+' sektör')+
     '</div>'+
 
-    // Risk section
-    '<div style="background:var(--s1);border:1px solid var(--rim);border-radius:14px;padding:16px;margin-bottom:16px;box-shadow:var(--sh1)">'+
-      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">'+
-        '<div style="font-size:13px;font-weight:800;color:var(--ink)">⚖️ Risk Analizi</div>'+
-        '<div style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;background:var(--fill2);color:'+riskColor+'">'+riskLabel+'</div>'+
-      '</div>'+
-      rankBar('Konsantrasyon (HHI)', hhiPct.toFixed(1)+'%', riskColor, 'Düşük = iyi çeşitlendirme. <10%: iyi, 10-20%: orta, >20%: riskli')+
-      rankBar('En Büyük Pozisyon', maxWeight.toFixed(1)+'%', maxWeight>25?'var(--rose)':maxWeight>15?'var(--amber)':'var(--emerald)', topHolder?topHolder.ticker+' ('+fmt$(topHolder.marketValue)+')':'')+
-      rankBar('Sektör Çeşitliliği', secCount+' sektör', secCount>=4?'var(--emerald)':'var(--amber)', 'En büyük sektör: '+maxSecPct.toFixed(1)+'%')+
+    '<div class="an-grup">'+
+      '<div class="an-baslik">Risk <span class="an-rozet" style="color:'+riskRenk+'">'+riskEtiket+'</span></div>'+
+      satir('Yoğunlaşma (HHI)','%'+hhiPct.toFixed(1),riskRenk,
+            '%10 altı iyi, %10-20 orta, %20 üstü riskli')+
+      satir('En büyük pozisyon','%'+enBuyukPay.toFixed(1),
+            enBuyukPay>25?'var(--rose)':enBuyukPay>15?'var(--amber)':'var(--emerald)',
+            enBuyuk.ticker+' · '+fmt$(enBuyuk.marketValue))+
+      satir('Sektör çeşitliliği',sektorSayi+' sektör',
+            sektorSayi>=4?'var(--emerald)':'var(--amber)',
+            'En büyük sektör %'+enBuyukSekPay.toFixed(1))+
     '</div>'+
 
-    // Covered Call opportunities
-    (ccOpp.length?
-    '<div style="background:rgba(124,58,237,0.08);border:1px solid rgba(124,58,237,0.22);border-radius:14px;padding:16px;margin-bottom:16px">'+
-      '<div style="font-size:13px;font-weight:800;color:#7C3AED;margin-bottom:12px">📣 Covered Call Fırsatları</div>'+
-      ccOpp.map(function(h){
-        var contracts = Math.floor(h.qty/100);
-        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(124,58,237,0.12)">'+
-          '<div><div style="font-size:13px;font-weight:700;color:var(--ink)">'+h.ticker+'</div>'+
-          '<div style="font-size:10px;color:var(--ink3)">'+fmtQty(h.qty)+' adet · '+fmt$(h.marketValue)+'</div></div>'+
-          '<div style="text-align:right"><div style="font-size:14px;font-weight:800;color:#7C3AED">'+contracts+' kontrat</div>'+
-          '<div style="font-size:10px;color:var(--ink3)">yazılabilir</div></div></div>';
+    '<div class="an-grup">'+
+      '<div class="an-baslik">En iyi performans</div>'+
+      enIyi.map(function(h){ return perfSatir(h, h.unrealizedPnl>=0?'var(--emerald)':'var(--rose)'); }).join('')+
+    '</div>'+
+
+    (enKotu.length?
+    '<div class="an-grup">'+
+      '<div class="an-baslik">En kötü performans</div>'+
+      enKotu.map(function(h){ return perfSatir(h,'var(--rose)'); }).join('')+
+    '</div>':'')+
+
+    (ccFirsat.length?
+    '<div class="an-grup">'+
+      '<div class="an-baslik">Covered call yazılabilir</div>'+
+      ccFirsat.map(function(h){
+        return satir(h.ticker, Math.floor(h.qty/100)+' kontrat','var(--violet)',
+          fmtQty(h.qty)+' adet · '+fmt$(h.marketValue));
       }).join('')+
-    '</div>' : '')+
-
-    // Best performers
-    '<div style="background:var(--s1);border:1px solid var(--rim);border-radius:14px;padding:16px;margin-bottom:16px;box-shadow:var(--sh1)">'+
-      '<div style="font-size:13px;font-weight:800;color:var(--ink);margin-bottom:12px">🏆 En İyi Performans</div>'+
-      best3.map(function(h){
-        var c=tickerColor(h.ticker);
-        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--rim)">'+
-          '<div style="display:flex;align-items:center;gap:9px">'+
-            '<div style="width:32px;height:32px;border-radius:9px;background:'+c+'22;color:'+c+';display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800">'+h.ticker.slice(0,4)+'</div>'+
-            '<div><div style="font-size:13px;font-weight:700;color:var(--ink)">'+h.ticker+'</div><div style="font-size:10px;color:var(--ink3)">'+fmtQty(h.qty)+' adet</div></div></div>'+
-          '<div style="text-align:right"><div style="font-size:13px;font-weight:800;color:var(--emerald)">'+(h.unrealizedPct>=0?'+':'')+h.unrealizedPct.toFixed(2)+'%</div>'+
-          '<div style="font-size:10px;color:var(--ink3)">'+(h.unrealizedPnl>=0?'+':'')+fmt$(h.unrealizedPnl)+'</div></div></div>';
-      }).join('')+
-    '</div>'+
-
-    // Worst performers
-    (worst3.filter(function(h){return h.unrealizedPnl<0;}).length?
-    '<div style="background:var(--s1);border:1px solid var(--rim);border-radius:14px;padding:16px;margin-bottom:16px;box-shadow:var(--sh1)">'+
-      '<div style="font-size:13px;font-weight:800;color:var(--ink);margin-bottom:12px">📉 En Kötü Performans</div>'+
-      worst3.filter(function(h){return h.unrealizedPnl<0;}).map(function(h){
-        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--rim)">'+
-          '<div style="display:flex;align-items:center;gap:9px">'+
-            '<div style="width:32px;height:32px;border-radius:9px;background:var(--rose-bg);color:var(--rose);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800">'+h.ticker.slice(0,4)+'</div>'+
-            '<div><div style="font-size:13px;font-weight:700;color:var(--ink)">'+h.ticker+'</div>'+
-            '<div style="font-size:10px;color:var(--ink3)">Maliyet: '+fmt$(h.avgCost)+' → Şimdi: '+fmt$(h.currentPrice)+'</div></div></div>'+
-          '<div style="text-align:right"><div style="font-size:13px;font-weight:800;color:var(--rose)">'+h.unrealizedPct.toFixed(2)+'%</div>'+
-          '<div style="font-size:10px;color:var(--ink3)">'+fmt$(h.unrealizedPnl)+'</div></div></div>';
-      }).join('')+
-    '</div>' : '');
+    '</div>':'');
 }
 
 // ─── IBKR IMPORT ─────────────────────
@@ -2141,7 +2149,6 @@ chartTemasiniUygula();
 window.onThemeChange = function(){
   chartTemasiniUygula();
   try {
-    if (typeof renderDist === 'function' && document.getElementById('screen-dist')) renderDist();
     if (typeof renderPortfolio === 'function') renderPortfolio();
   } catch(e){}
 };

@@ -86,37 +86,34 @@
     <div id="holdingsList" class="hlist"></div>
   </section>
 
-  <!-- Dagilim -->
-  <section class="pf-sec pf-sec-last">
+  <!-- Dagilim: sektor ve hisse kirilimi -->
+  <section class="pf-sec">
     <div class="pf-sec-head">
       <div class="pf-sec-t">Dağılım</div>
-      <div class="pf-sec-sub">Piyasa değeri</div>
+      <div class="pf-sec-sub" id="dagSub">—</div>
     </div>
-    <div class="alloc-bar" id="allocBar"></div>
-    <div class="alloc-legend" id="allocLegend"></div>
+    <div class="seg" id="dagSeg" style="margin-top:12px"></div>
+
+    <div id="dagSektor">
+      <div class="alloc-bar" id="allocBar"></div>
+      <div class="alloc-legend" id="allocLegend"></div>
+      <div class="dag-liste" id="sektorListesi"></div>
+    </div>
+
+    <div id="dagHisse" hidden>
+      <div class="dag-halka"><canvas id="pieChart" width="200" height="200"></canvas></div>
+      <div class="dag-liste" id="hisseListesi"></div>
+    </div>
   </section>
-</div>
 
-<!-- ═══════════════════════════════
-     DISTRIBUTION SCREEN
-═══════════════════════════════ -->
-<div class="screen" id="screen-dist">
-  <div class="sh">
-    <div><div class="sh-t">Dağılım</div><div class="sh-s" id="distSub">—</div></div>
-  </div>
-
-  <div class="dist-hero">
-    <div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:14px">Hisse Dağılımı</div>
-    <div class="dh-chart-wrap">
-      <canvas class="dh-canvas" id="pieChart"></canvas>
-      <div class="dh-legend" id="pieLegend"></div>
-    </div>
-  </div>
-
-  <div class="sh" style="padding-top:12px">
-    <div class="sh-t" style="font-size:16px">Sektör Dağılımı</div>
-  </div>
-  <div class="sector-grid" id="sectorGrid"></div>
+  <!-- Analiz: acilir kapanir -->
+  <section class="pf-sec pf-sec-last">
+    <button class="pf-sec-ac" id="analizBaslik" onclick="analizAcKapa()" aria-expanded="false">
+      <span class="pf-sec-t">Analiz</span>
+      <span class="pf-sec-ok" aria-hidden="true">›</span>
+    </button>
+    <div id="analizIcerik" hidden></div>
+  </section>
 </div>
 
 <!-- ═══════════════════════════════
@@ -234,16 +231,6 @@
 </div>
 
 <!-- ═══════════════════════════════
-     METRİKLER SCREEN
-═══════════════════════════════ -->
-<div class="screen" id="screen-metrics">
-  <div class="sh">
-    <div><div class="sh-t">Metrikler</div><div class="sh-s" id="metricsSub">Portföy analizi</div></div>
-  </div>
-  <div id="metricsContent" style="padding:0 20px 20px"></div>
-</div>
-
-<!-- ═══════════════════════════════
      BOTTOM NAV
 ═══════════════════════════════ -->
 <nav class="nav">
@@ -254,14 +241,7 @@
     </svg>
     <span class="nlbl">Portföy</span>
   </div>
-  <div class="ntab" onclick="go('dist')" id="nav-dist">
-    <div class="nbar"></div>
-    <svg class="nico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>
-    </svg>
-    <span class="nlbl">Dağılım</span>
-  </div>
-  <div class="ntab" onclick="go('tx')" id="nav-tx">
+    <div class="ntab" onclick="go('tx')" id="nav-tx">
     <div class="nbar"></div>
     <svg class="nico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
@@ -275,14 +255,7 @@
     </svg>
     <span class="nlbl">Vergi</span>
   </div>
-  <div class="ntab" onclick="go('metrics')" id="nav-metrics">
-    <div class="nbar"></div>
-    <svg class="nico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
-    </svg>
-    <span class="nlbl">Metrik</span>
-  </div>
-</nav>
+  </nav>
 
 <script src="data/market-data.js"></script>
 <script src="data/seed.js"></script>
