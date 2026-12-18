@@ -431,3 +431,78 @@ test('silme/duzenleme pozisyonlara aninda yansir', () => {
   c.txSil(101);
   assert.equal(c.computeHoldings('eda').find(h=>h.ticker==='AAA'), undefined);
 });
+
+// ─────────── Tohum verisi uzerine yazmamali (Faz 8) ───────────
+// Eskiden seed surumu degisince txData butunuyle degistiriliyordu ve elle
+// girilen islemler kayboluyordu. Asagidaki testler bunun bir daha
+// olmayacagini cakiyor.
+
+const TOHUM_VER = '20261212-stmt';
+
+test('ilk kurulumda tohum tumuyle yuklenir', () => {
+  const depo = {};
+  const c = loadApp({ storage: depo }).ctx;
+  assert.equal(c.txData.length, c.IBKR_SEED_TX.length);
+  assert.equal(JSON.parse(depo.portfolio_seed_applied_v1).length, c.IBKR_SEED_TX.length);
+  assert.equal(depo.portfolio_seed_ver, TOHUM_VER);
+});
+
+test('elle girilen islem tohum yuklenirken silinmez', () => {
+  const elle = { id:'elle-1', ticker:'ZZZ', sector:'Tek', side:'buy', qty:5, price:10,
+                 komisyon:0, date:'2026-05-05', owner:'eda' };
+  const depo = { portfolio_tx_v1: JSON.stringify([elle]) };   // seed damgasi yok
+  const c = loadApp({ storage: depo }).ctx;
+  assert.ok(c.txBul('elle-1'), 'elle girilen islem duruyor olmali');
+  assert.equal(c.txData.length, c.IBKR_SEED_TX.length + 1);
+});
+
+test('guncel tohum zaten uygulanmissa hicbir sey eklenmez', () => {
+  const depo = {
+    portfolio_seed_ver: TOHUM_VER,
+    portfolio_tx_v1: JSON.stringify([
+      { id:'x1', ticker:'AAA', sector:'Tek', side:'buy', qty:1, price:1, komisyon:0,
+        date:'2026-01-01', owner:'eda' },
+    ]),
+  };
+  const c = loadApp({ storage: depo }).ctx;
+  assert.equal(c.txData.length, 1, 'eski damga varsa tohum tekrar eklenmemeli');
+});
+
+test('kullanicinin sildigi tohum kaydi geri gelmez', () => {
+  const depo = {};
+  const ilk = loadApp({ storage: depo }).ctx;
+  const silinecek = ilk.IBKR_SEED_TX[0].id;
+  ilk.txSil(silinecek);
+  const kalan = ilk.txData.length;
+  const ikinci = loadApp({ storage: depo }).ctx;   // uygulama yeniden acildi
+  assert.equal(ikinci.txData.length, kalan, 'silinen kayit geri gelmemeli');
+  assert.equal(ikinci.txBul(silinecek), null);
+});
+
+test('duzenlenen tohum kaydi uzerine yazilmaz', () => {
+  const depo = {};
+  const ilk = loadApp({ storage: depo }).ctx;
+  const hedef = ilk.IBKR_SEED_TX[0].id;
+  ilk.txGuncelle(hedef, { komisyon: 99.5 });
+  const ikinci = loadApp({ storage: depo }).ctx;
+  assert.equal(ikinci.txBul(hedef).komisyon, 99.5, 'elle duzeltme korunmali');
+  assert.equal(ikinci.txData.length, ikinci.IBKR_SEED_TX.length);
+});
+
+test('eski tohum surumunden gelen cihazda kayitlar cogaltilmaz', () => {
+  // Eski mekanizma calismis: tum tohum kayitlari yazilmis ama damga eski.
+  const temiz = loadApp({ storage:{} }).ctx;
+  const depo = {
+    portfolio_seed_ver: '20260101-eski',
+    portfolio_tx_v1: JSON.stringify(temiz.IBKR_SEED_TX),
+  };
+  const c = loadApp({ storage: depo }).ctx;
+  assert.equal(c.txData.length, c.IBKR_SEED_TX.length, 'ayni islemler ikinci kez eklenmemeli');
+});
+
+test('tohum fiyatlari guncel fiyatin uzerine yazmaz', () => {
+  const depo = { portfolio_prices_v1: JSON.stringify({ MU: 999 }) };
+  const c = loadApp({ storage: depo }).ctx;
+  assert.equal(c.prices.MU, 999, 'elde duran fiyat korunmali');
+  assert.ok(Object.keys(c.prices).length > 1, 'eksik fiyatlar tohumdan doldurulmali');
+});
