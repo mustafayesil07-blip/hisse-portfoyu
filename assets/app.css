@@ -1,59 +1,210 @@
-/* index.html'den Faz 1'de ayrildi. Icerik birebir tasindi. */
+/* Faz 1'de index.html'den ayrildi; Faz 2'de tasarim sistemi (tokenlar,
+   tipografi, acik/koyu tema) bu dosyanin basina kuruldu. */
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html{font-size:16px;height:100%}
 body{
-  font-family:'DM Sans',-apple-system,BlinkMacSystemFont,sans-serif;
+  font-family:var(--font-text);
+  font-variant-numeric: lining-nums;
   background:var(--bg);
   color:var(--ink);
   min-height:100vh;overflow-x:hidden;
-  padding-bottom:76px;
+  padding-bottom:calc(var(--nav-h) + 24px + env(safe-area-inset-bottom));
   -webkit-font-smoothing:antialiased;
 }
 
 /* ── TOKENS ───────────────────────────── */
+/* Faz 2 tasarim sistemi.
+   Renkler Apple'in yari anlamsal (semantic) yaklasimini izler: her token
+   NE OLDUGUNU soyler (yuzey, metin, ayrac), hangi renk oldugunu degil.
+   Boylece koyu tema tek yerden tanimlanir; bilesenler degismez.
+   Eski ad(lar) takma ad olarak korunur — Faz 1'den gelen kod kirilmaz. */
 :root{
-  /* yuzeyler — yumusak notr, hafif serin */
-  --bg:      #F5F6F8;
-  --s1:      #FFFFFF;
-  --s2:      #F0F2F5;
-  --s3:      #E6E9EE;
-  --fill:    rgba(15,23,42,0.035);
-  --fill2:   rgba(15,23,42,0.055);
-  --rim:     rgba(15,23,42,0.08);
-  --rim2:    rgba(15,23,42,0.14);
+  color-scheme: light;
 
-  /* metin */
-  --ink:     #0F172A;
-  --ink2:    #64748B;
-  --ink3:    #94A3B8;
+  /* — yuzeyler — */
+  --surface-0: #F2F2F7;   /* sayfa zemini  (systemGroupedBackground) */
+  --surface-1: #FFFFFF;   /* kart          */
+  --surface-2: #F2F2F7;   /* kart icinde girinti */
+  --surface-3: #E5E5EA;   /* daha derin    */
+  --fill-1: rgba(120,120,128,0.12);
+  --fill-2: rgba(120,120,128,0.20);
+  --separator:        rgba(60,60,67,0.12);
+  --separator-strong: rgba(60,60,67,0.22);
 
-  /* golgeler — katmanli, yumusak */
-  --sh1: 0 1px 2px rgba(15,23,42,.04), 0 1px 3px rgba(15,23,42,.06);
-  --sh2: 0 2px 4px rgba(15,23,42,.04), 0 4px 12px rgba(15,23,42,.07);
-  --sh3: 0 8px 28px rgba(15,23,42,.10);
+  /* — metin — */
+  --label-1: #000000;                 /* birincil   */
+  --label-2: rgba(60,60,67,0.60);     /* ikincil    */
+  --label-3: rgba(60,60,67,0.35);     /* ucuncul    */
 
-  --nav-h:   68px;
-  --r:       18px;
-  --r-sm:    12px;
+  /* — aksan — */
+  --accent-green:  #248A3D;
+  --accent-red:    #D70015;
+  --accent-blue:   #0071E3;
+  --accent-orange: #C93400;
+  --accent-purple: #6B4EDB;
+  --accent-teal:   #0E7490;
+  --accent-pink:   #C01B6B;
+  --accent-yellow: #A05A00;
 
-  /* aksan renkleri — acik zeminde okunakli tonlar */
-  --emerald: #059669;
-  --emerald-bg: rgba(5,150,105,0.10);
-  --rose:    #E11D48;
-  --rose-bg: rgba(225,29,72,0.10);
-  --amber:   #D97706;
-  --amber-bg:rgba(217,119,6,0.11);
-  --sky:     #0284C7;
-  --sky-bg:  rgba(2,132,199,0.10);
-  --violet:  #7C3AED;
-  --violet-bg:rgba(124,58,237,0.10);
-  --coral:   #EA580C;
-  --coral-bg:rgba(234,88,12,0.10);
-  --mint:    #0D9488;
-  --mint-bg: rgba(13,148,136,0.10);
-  --pink:    #DB2777;
-  --pink-bg: rgba(219,39,119,0.10);
+  /* — golge — Apple'da golge az ve yumusaktir — */
+  --sh1: 0 0.5px 1px rgba(0,0,0,.04), 0 1px 2px rgba(0,0,0,.05);
+  --sh2: 0 1px 2px rgba(0,0,0,.04), 0 4px 12px rgba(0,0,0,.06);
+  --sh3: 0 8px 28px rgba(0,0,0,.10);
+
+  /* — olcu — 4pt tabanli aralik merdiveni — */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 20px; --sp-6: 24px; --sp-7: 32px; --sp-8: 40px;
+
+  /* — kose — Apple surekli kose yaricaplari — */
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 18px; --r-xl: 22px;
+  --r-pill: 999px;
+
+  --nav-h: 68px;
+
+  /* Yarisaydam ust/alt cubuk zemini. Sabit beyaz yazilirsa koyu temada
+     cubuk aydinlik bir seride donusur ve yazilar okunmaz. */
+  --chrome-bar: rgba(255,255,255,0.82);
+  --chrome-nav: rgba(255,255,255,0.88);
+  /* Segment kontrolunde secili parca. Acik temada beyaz one cikar;
+     koyu temada beyaz yerine ACIK GRI gerekir, yoksa secili parca
+     zeminden daha koyu kalir ve secim tersine okunur. */
+  --segment-on: #FFFFFF;
+  --segment-on-label: var(--label-1);
+
+  /* — tipografi — SF Pro; sistemde yoksa en yakin notr sans — */
+  --font-text: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro',
+               'Inter', 'DM Sans', 'Segoe UI', Roboto, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro',
+                  'Inter', 'DM Sans', 'Segoe UI', Roboto, sans-serif;
+  /* Rakamlar sutun halinde hizalansin diye genisligi sabit yuz */
+  --font-num: ui-monospace, 'SF Mono', SFMono-Regular, 'DM Mono', Menlo, monospace;
+
+  /* — Faz 1 takma adlari (kirilmasin diye) — */
+  --bg: var(--surface-0);
+  --s1: var(--surface-1);
+  --s2: var(--surface-2);
+  --s3: var(--surface-3);
+  --fill:  var(--fill-1);
+  --fill2: var(--fill-2);
+  --rim:   var(--separator);
+  --rim2:  var(--separator-strong);
+  --ink:  var(--label-1);
+  --ink2: var(--label-2);
+  --ink3: var(--label-3);
+  --r:    var(--r-lg);
+  --emerald: var(--accent-green);   --emerald-bg: rgba(36,138,61,0.12);
+  --rose:    var(--accent-red);     --rose-bg:    rgba(215,0,21,0.12);
+  --amber:   var(--accent-yellow);  --amber-bg:   rgba(160,90,0,0.12);
+  --sky:     var(--accent-blue);    --sky-bg:     rgba(0,113,227,0.12);
+  --violet:  var(--accent-purple);  --violet-bg:  rgba(107,78,219,0.12);
+  --coral:   var(--accent-orange);  --coral-bg:   rgba(201,52,0,0.12);
+  --mint:    var(--accent-teal);    --mint-bg:    rgba(14,116,144,0.12);
+  --pink:    var(--accent-pink);    --pink-bg:    rgba(192,27,107,0.12);
 }
+
+/* ── KOYU TEMA ────────────────────────── */
+/* Iki kez tanimlanir: sistem tercihi (kullanici acik temayi zorlamadiysa)
+   ve acikca secilmis koyu tema. */
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --surface-0: #000000;
+    --surface-1: #1C1C1E;
+    --surface-2: #2C2C2E;
+    --surface-3: #3A3A3C;
+    --fill-1: rgba(120,120,128,0.24);
+    --fill-2: rgba(120,120,128,0.36);
+    --separator:        rgba(84,84,88,0.45);
+    --separator-strong: rgba(84,84,88,0.70);
+    --label-1: #FFFFFF;
+    --label-2: rgba(235,235,245,0.60);
+    --label-3: rgba(235,235,245,0.35);
+    --accent-green:  #30D158;
+    --accent-red:    #FF453A;
+    --accent-blue:   #0A84FF;
+    --accent-orange: #FF9F0A;
+    --accent-purple: #BF5AF2;
+    --accent-teal:   #40C8E0;
+    --accent-pink:   #FF375F;
+    --accent-yellow: #FFD60A;
+    --emerald-bg: rgba(48,209,88,0.16);
+    --rose-bg:    rgba(255,69,58,0.16);
+    --amber-bg:   rgba(255,214,10,0.16);
+    --sky-bg:     rgba(10,132,255,0.16);
+    --violet-bg:  rgba(191,90,242,0.16);
+    --coral-bg:   rgba(255,159,10,0.16);
+    --mint-bg:    rgba(64,200,224,0.16);
+    --pink-bg:    rgba(255,55,95,0.16);
+    --segment-on: #636366;
+    --segment-on-label: #FFFFFF;
+    --chrome-bar: rgba(28,28,30,0.80);
+    --chrome-nav: rgba(28,28,30,0.88);
+    --sh1: none;
+    --sh2: 0 1px 2px rgba(0,0,0,.40);
+    --sh3: 0 8px 28px rgba(0,0,0,.55);
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --surface-0: #000000;
+  --surface-1: #1C1C1E;
+  --surface-2: #2C2C2E;
+  --surface-3: #3A3A3C;
+  --fill-1: rgba(120,120,128,0.24);
+  --fill-2: rgba(120,120,128,0.36);
+  --separator:        rgba(84,84,88,0.45);
+  --separator-strong: rgba(84,84,88,0.70);
+  --label-1: #FFFFFF;
+  --label-2: rgba(235,235,245,0.60);
+  --label-3: rgba(235,235,245,0.35);
+  --accent-green:  #30D158;
+  --accent-red:    #FF453A;
+  --accent-blue:   #0A84FF;
+  --accent-orange: #FF9F0A;
+  --accent-purple: #BF5AF2;
+  --accent-teal:   #40C8E0;
+  --accent-pink:   #FF375F;
+  --accent-yellow: #FFD60A;
+  --emerald-bg: rgba(48,209,88,0.16);
+  --rose-bg:    rgba(255,69,58,0.16);
+  --amber-bg:   rgba(255,214,10,0.16);
+  --sky-bg:     rgba(10,132,255,0.16);
+  --violet-bg:  rgba(191,90,242,0.16);
+  --coral-bg:   rgba(255,159,10,0.16);
+  --mint-bg:    rgba(64,200,224,0.16);
+  --pink-bg:    rgba(255,55,95,0.16);
+  --segment-on: #636366;
+  --segment-on-label: #FFFFFF;
+  --chrome-bar: rgba(28,28,30,0.80);
+  --chrome-nav: rgba(28,28,30,0.88);
+  --sh1: none;
+  --sh2: 0 1px 2px rgba(0,0,0,.40);
+  --sh3: 0 8px 28px rgba(0,0,0,.55);
+}
+
+/* ── TIPOGRAFI ────────────────────────── */
+/* Apple metin olcegi. Buyuk puntoda harf araligi kisilir, kucukte acilir. */
+.t-large-title{font-family:var(--font-display);font-size:34px;line-height:41px;font-weight:700;letter-spacing:.37px}
+.t-title-1{font-family:var(--font-display);font-size:28px;line-height:34px;font-weight:700;letter-spacing:.36px}
+.t-title-2{font-family:var(--font-display);font-size:22px;line-height:28px;font-weight:700;letter-spacing:.35px}
+.t-title-3{font-family:var(--font-display);font-size:20px;line-height:25px;font-weight:600;letter-spacing:.38px}
+.t-headline{font-size:17px;line-height:22px;font-weight:600;letter-spacing:-.41px}
+.t-body{font-size:17px;line-height:22px;font-weight:400;letter-spacing:-.41px}
+.t-callout{font-size:16px;line-height:21px;font-weight:400;letter-spacing:-.32px}
+.t-subhead{font-size:15px;line-height:20px;font-weight:400;letter-spacing:-.24px}
+.t-footnote{font-size:13px;line-height:18px;font-weight:400;letter-spacing:-.08px}
+.t-caption-1{font-size:12px;line-height:16px;font-weight:400}
+.t-caption-2{font-size:11px;line-height:13px;font-weight:400;letter-spacing:.06px}
+
+/* Rakamlar: sutunda kaymasin diye sabit genislikte, ustelik eski-stil
+   rakam veya ligatur araya girmesin. Para ve yuzde gosteren her yerde. */
+.num, .mono{
+  font-family:var(--font-num);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+}
+/* Tablo hucresi ve veri satirlarinda otomatik uygula */
+td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 
 /* ── ANIMATIONS ───────────────────────── */
 @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
@@ -75,7 +226,7 @@ body{
   position:sticky;top:0;z-index:80;
   height:54px;display:flex;align-items:center;justify-content:space-between;
   padding:0 20px;
-  background:rgba(255,255,255,0.82);
+  background:var(--chrome-bar);
   backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
   border-bottom:1px solid var(--rim);
 }
@@ -89,16 +240,21 @@ body{
 }
 .bar-title{font-size:15px;font-weight:700;color:var(--ink);letter-spacing:-.2px}
 .bar-right{display:flex;align-items:center;gap:8px}
-.bar-date{font-size:11px;color:var(--ink3);font-weight:500}
+.bar-date{font-size:11px;color:var(--ink3);font-weight:500;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.bar-left{min-width:0;flex:0 1 auto}
+/* Baslik once kisalmasin: dar ekranda once tarih gizlenir. */
+.bar-title{white-space:nowrap;flex:0 0 auto}
+@media (max-width:400px){ .bar-date{display:none} }
 
 /* ── BOTTOM NAV ───────────────────────── */
 .nav{
   position:fixed;bottom:0;left:0;right:0;z-index:80;
   height:var(--nav-h);display:flex;align-items:center;
-  background:rgba(255,255,255,0.88);
+  background:var(--chrome-nav);
   backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);
   border-top:1px solid var(--rim);
-  padding:0 4px 8px;
+  padding:0 4px calc(8px + env(safe-area-inset-bottom));
+  height:calc(var(--nav-h) + env(safe-area-inset-bottom));
 }
 .ntab{
   flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
@@ -198,7 +354,7 @@ body{
 .hero-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:rgba(255,255,255,.10);border-radius:14px;overflow:hidden;margin-top:18px}
 .hs-item{background:rgba(255,255,255,.05);padding:12px 14px}
 .hs-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:rgba(255,255,255,.35);margin-bottom:6px}
-.hs-val{font-size:16px;font-weight:700;color:#fff;font-family:'DM Mono',monospace;letter-spacing:-.2px}
+.hs-val{font-size:16px;font-weight:700;color:#fff;font-family:var(--font-num);font-variant-numeric:tabular-nums;letter-spacing:-.2px}
 
 /* holdings list */
 .hlist{padding:0 20px;display:flex;flex-direction:column;gap:9px}
@@ -310,7 +466,7 @@ body{
 .vh-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .vh-card{background:rgba(255,255,255,.06);border-radius:12px;padding:14px}
 .vh-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:rgba(255,255,255,.4);margin-bottom:7px}
-.vh-val{font-size:18px;font-weight:700;color:#fff;font-family:'DM Mono',monospace;letter-spacing:-.2px}
+.vh-val{font-size:18px;font-weight:700;color:#fff;font-family:var(--font-num);font-variant-numeric:tabular-nums;letter-spacing:-.2px}
 
 .kur-box{margin:0 20px 12px;background:var(--s1);border:1px solid var(--rim);border-radius:var(--r);padding:16px;box-shadow:var(--sh1)}
 .box-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin-bottom:12px}

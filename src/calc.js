@@ -219,8 +219,52 @@ function veriDenetle(yil){
   return out;
 }
 
+// ═══════════════════════════════════════
+// DIS PARA AKISLARI
+// ═══════════════════════════════════════
+// Bir hareketin USD karsiligi: tutar TRY saklanir, cevrim o gunun TCMB
+// doviz alis kuruyla yapilir. Kur yoksa null doner — tahmin uretilmez.
+function cfUsd(cf){
+  if(!cf) return null;
+  var k = getKur(cf.date);
+  if(!k) return null;
+  return cf.tryAmount / k;
+}
+
+// owner verilmezse tum kisiler. Tarihe gore sirali kopya doner.
+function getCashflows(owner){
+  var list = (typeof cashData !== 'undefined' && cashData) ? cashData : [];
+  return list
+    .filter(function(cf){ return cf && (!owner || (cf.owner||'eda') === owner); })
+    .slice()
+    .sort(function(a,b){ return String(a.date).localeCompare(String(b.date)); });
+}
+
+// Donem icindeki net dis akis (USD). Kuru eksik satir varsa eksik:true.
+function netCashflow(startStr, endStr, owner){
+  var net = 0, eksik = 0, adet = 0;
+  getCashflows(owner).forEach(function(cf){
+    if(startStr && cf.date < startStr) return;
+    if(endStr   && cf.date > endStr)   return;
+    adet++;
+    var u = cfUsd(cf);
+    if(u === null){ eksik++; return; }
+    net += u;
+  });
+  return { net: net, adet: adet, eksikKur: eksik };
+}
+
 // --- computeModifiedDietz (index.html icinden tasindi) ---
-function computeModifiedDietz(periodStart) {
+//
+// ESKI SURUM YANLISTI VE KULLANILMIYOR. Iki kusuru vardi:
+//   1) Alim/satimi "nakis akisi" sayiyordu. Alim portfoyun icinde para
+//      kaydirir, disaridan para getirmez; bu yuzden getiriyi carpitiyordu.
+//   2) Donem basi degeri olarak piyasa degeri yerine maliyet bedelini
+//      kullaniyordu; gecerli bir zaman agirlikli getiri degildi.
+// Dogrusu computeDietz: dis akis olarak yalnizca yatirma/cekme kullanir.
+// Donem basi piyasa degeri gecmis fiyat gerektirdigi icin, bastan beri
+// (ALL) disindaki donemler simdilik null doner — uydurma sayi uretmez.
+function computeModifiedDietzLegacy(periodStart) {
   var today = new Date(); today.setHours(0,0,0,0);
   var ps = new Date(periodStart); ps.setHours(0,0,0,0);
   var startStr = ps.toISOString().split('T')[0];
@@ -276,6 +320,100 @@ function computeModifiedDietz(periodStart) {
   var denom = bmv + weightedCF;
   if (denom <= 0) return null;
   return (emv - bmv - totalCF) / denom * 100;
+}
+
+// Guncel piyasa degeri (USD). owner verilmezse tum kisiler.
+// NOT: computeHoldings() kisileri birlestirir (kullanicinin sectigi varsayilan
+// birlesik gorunum). Kisi bazli deger icin adetler dogrudan txData'dan
+// cikarilir; maliyet gerekmedigi icin lot tuketimine gerek yok.
+function marketValue(owner){
+  var adet = {}, maliyet = {};
+  txData.forEach(function(tx){
+    if(owner && (tx.owner||'eda') !== owner) return;
+    var t = tx.ticker;
+    if(adet[t] === undefined){ adet[t]=0; maliyet[t]={tutar:0,adet:0}; }
+    if(tx.side === 'buy'){
+      adet[t] += tx.qty;
+      maliyet[t].tutar += tx.qty*tx.price + (tx.komisyon||0);
+      maliyet[t].adet  += tx.qty;
+    } else {
+      adet[t] -= tx.qty;
+    }
+  });
+  var mv = 0;
+  Object.keys(adet).forEach(function(t){
+    if(adet[t] <= 0) return;
+    var ortMaliyet = maliyet[t].adet>0 ? maliyet[t].tutar/maliyet[t].adet : 0;
+    mv += adet[t] * getEffectivePriceForTicker(t, ortMaliyet);
+  });
+  return mv;
+}
+
+// Modified Dietz — dis akis olarak YALNIZCA yatirma/cekme kullanir.
+//
+//            EMV - BMV - F
+//   R = ───────────────────────── ,  F = toplam dis akis
+//            BMV + Σ(wi × Fi)        wi = (T - ti) / T
+//
+// periodStart yoksa "bastan beri": BMV = 0 kabul edilir, cunku hesap
+// sifirdan acilmistir ve tum dis akislar donem icindedir.
+// periodStart verilirse donem basi piyasa degeri gerekir; gecmis fiyat
+// serisi olmadan bu bilinemez, bu yuzden {deger:null, sebep:...} doner.
+function computeDietz(periodStart, owner){
+  var today = new Date(); today.setHours(0,0,0,0);
+  var sonStr = today.toISOString().split('T')[0];
+  var akislar = getCashflows(owner);
+
+  if(!akislar.length) return {deger:null, sebep:'Para hareketi girilmemiş'};
+
+  // Kisinin ilk islemi: bundan once para hareketi yoksa hesabin nasil
+  // fonlandigi bilinmiyor demektir; BMV=0 varsayimi gecerli olmaz.
+  var ilkIslem = null;
+  txData.forEach(function(tx){
+    if(owner && (tx.owner||'eda') !== owner) return;
+    if(ilkIslem === null || tx.date < ilkIslem) ilkIslem = tx.date;
+  });
+
+  var basStr = periodStart
+    ? new Date(periodStart).toISOString().split('T')[0]
+    : akislar[0].date;
+
+  if(periodStart && basStr > akislar[0].date){
+    return {deger:null, sebep:'Dönem başı piyasa değeri bilinmiyor (geçmiş fiyat serisi gerekir)'};
+  }
+  if(ilkIslem !== null && ilkIslem < akislar[0].date){
+    return {deger:null, sebep:'İlk işlem ' + ilkIslem + ', ilk para hareketi ' + akislar[0].date +
+      ' — o tarihten önceki para hareketleri eksik'};
+  }
+  if(ilkIslem !== null && basStr > ilkIslem){
+    return {deger:null, sebep:'Dönem başı piyasa değeri bilinmiyor (geçmiş fiyat serisi gerekir)'};
+  }
+
+  var T = (today - new Date(basStr + 'T00:00:00')) / 86400000;
+  if(T <= 0) return {deger:null, sebep:'Dönem henüz başlamadı'};
+
+  var bmv = 0, F = 0, agirlikli = 0, eksikKur = 0;
+  akislar.forEach(function(cf){
+    if(cf.date < basStr || cf.date > sonStr) return;
+    var u = cfUsd(cf);
+    if(u === null){ eksikKur++; return; }
+    var gecen = (new Date(cf.date + 'T00:00:00') - new Date(basStr + 'T00:00:00')) / 86400000;
+    var wi = Math.max(0, Math.min(1, (T - gecen) / T));
+    F += u;
+    agirlikli += wi * u;
+  });
+
+  if(eksikKur) return {deger:null, sebep:eksikKur + ' para hareketinin kuru eksik'};
+
+  var payda = bmv + agirlikli;
+  if(payda <= 0) return {deger:null, sebep:'Ağırlıklı sermaye tabanı pozitif değil'};
+
+  var emv = marketValue(owner);
+  return {
+    deger: (emv - bmv - F) / payda * 100,
+    bmv: bmv, emv: emv, netAkis: F, agirlikliSermaye: payda,
+    gun: Math.round(T), baslangic: basStr
+  };
 }
 
 // --- Vergi motoru (Faz 1'de renderVergi icinden ayrildi) ---

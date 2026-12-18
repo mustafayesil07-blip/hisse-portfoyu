@@ -156,3 +156,98 @@ test('getKur is gunu olmayan tarihte onceki gune duser', () => {
   assert.equal(ctx.getKur('2026-10-29'), ctx.getKur('2026-10-27'));
   assert.ok(ctx.getKur('2026-12-11') > 0);
 });
+
+// ─────────── Dis para akislari ───────────
+test('tohum para hareketleri yuklenir ve TRY toplamlari statement ile birebir', () => {
+  const eda = ctx.getCashflows('eda');
+  const mus = ctx.getCashflows('mustafa');
+  assert.equal(eda.length, 9);
+  assert.equal(mus.length, 9);
+  const top = l => l.reduce((s, c) => s + c.tryAmount, 0);
+  assert.equal(Math.round(top(eda) * 100) / 100, -1135713.04);
+  assert.equal(Math.round(top(mus) * 100) / 100, 6795209.00);
+});
+
+test('para hareketi tohumu BIRLESTIRICIDIR: kullanici satirini silmez, ustune yazmaz', () => {
+  const kendi = { id: 'cf-kullanici-1', owner: 'eda', date: '2026-03-01',
+                  tryAmount: 123456.78, type: 'deposit', desc: 'elle girilen' };
+  const degistirilmis = { id: 'cf-eda-001', owner: 'eda', date: '2026-05-14',
+                          tryAmount: 999999.99, type: 'deposit', desc: 'kullanici duzeltti' };
+  const { ctx: c2 } = loadApp({
+    storage: { portfolio_cash_v1: JSON.stringify([kendi, degistirilmis]) },
+  });
+  const list = c2.getCashflows();
+  assert.ok(list.some(c => c.id === 'cf-kullanici-1'), 'elle girilen satir korunmali');
+  const ilk = list.find(c => c.id === 'cf-eda-001');
+  assert.equal(ilk.tryAmount, 999999.99, 'kullanici duzeltmesi ustune yazilmamali');
+  assert.equal(list.length, 19, '9 eda + 9 mustafa tohum + 1 kullanici');
+});
+
+test('cfUsd o gunun TCMB kuruyla cevirir, kur yoksa null doner', () => {
+  const cf = ctx.getCashflows('mustafa')[0];            // 2026-01-23, 260.400,00 TRY
+  const k = ctx.getKur(cf.date);
+  assert.equal(ctx.cfUsd(cf).toFixed(4), (cf.tryAmount / k).toFixed(4));
+  assert.equal(ctx.cfUsd({ date: '1999-01-01', tryAmount: 100 }), null);
+});
+
+test('marketValue kisileri ayirir ve Eda icin statement kapanis degerini verir', () => {
+  // Statement (11 Aralik 2026) Eda Stock ending value: 50.826,51 $
+  assert.equal(ctx.marketValue('eda').toFixed(2), '50826.51');
+  const birlesik = ctx.marketValue();
+  assert.ok(Math.abs(birlesik - (ctx.marketValue('eda') + ctx.marketValue('mustafa'))) < 0.01);
+  assert.ok(ctx.marketValue('mustafa') > 0 && ctx.marketValue('mustafa') < birlesik);
+});
+
+test('alim/satim dis akis sayilmaz — netCashflow yalnizca yatirma/cekmeyi toplar', () => {
+  const n = ctx.netCashflow(null, null, 'mustafa');
+  assert.equal(n.adet, 9);
+  assert.equal(n.eksikKur, 0);
+  // 9 yatirmanin tamami pozitif: net akis pozitif olmali
+  assert.ok(n.net > 100000 && n.net < 200000);
+});
+
+test('netCashflow tarih araligina uyar', () => {
+  const h = ctx.netCashflow('2026-09-01', '2026-09-30', 'mustafa');
+  assert.equal(h.adet, 3); // 24, 25, 28 Eylul
+});
+
+test('Dietz, fonlama gecmisi eksikken sayi uretmez, nedenini soyler', () => {
+  // Ilk islem 2025'te, ilk para hareketi 2026'da: 2025 statement'i yok.
+  for (const o of [undefined, 'eda', 'mustafa']) {
+    const r = ctx.computeDietz(null, o);
+    assert.equal(r.deger, null);
+    assert.match(r.sebep, /para hareketleri eksik/);
+  }
+});
+
+test('Dietz donem basi piyasa degeri bilinmeyen donemde null doner', () => {
+  const r = ctx.computeDietz(new Date('2026-11-01'), 'eda');
+  assert.equal(r.deger, null);
+  assert.match(r.sebep, /Dönem başı piyasa değeri/);
+});
+
+test('Dietz fonlama gecmisi tamken gercek yuzde uretir', () => {
+  // Tohum para hareketleri eda/mustafa icindir; izole kalmak icin ucuncu kisi.
+  // Tek alim, oncesinde onu fonlayan tek yatirma: BMV=0 varsayimi gecerli.
+  const { ctx: c2 } = loadApp({
+    storage: {
+      portfolio_seed_ver: '20261212-stmt',
+      portfolio_tx_v1: JSON.stringify([
+        { id: 't1', ticker: 'AAA', sector: 'Tek', side: 'buy', qty: 100,
+          price: 10, komisyon: 0, date: '2026-06-02', owner: 'ayse' },
+      ]),
+      portfolio_cash_v1: JSON.stringify([
+        { id: 'cf-x', owner: 'ayse', date: '2026-06-01', tryAmount: 50000,
+          type: 'deposit', desc: 'test' },
+      ]),
+      portfolio_prices_v1: JSON.stringify({ AAA: 20 }),
+    },
+  });
+  const r = c2.computeDietz(null, 'ayse');
+  assert.ok(r.deger !== null, 'hesaplanabilmeli: ' + r.sebep);
+  // 50.000 TRY / kur(2026-06-01) yatirildi, pozisyon 100x20 = 2.000 $
+  const yatirilan = 50000 / c2.getKur('2026-06-01');
+  const beklenen = (2000 - yatirilan) / yatirilan * 100;
+  assert.ok(Math.abs(r.deger - beklenen) < 0.01, r.deger + ' vs ' + beklenen);
+  assert.equal(r.bmv, 0);
+});
