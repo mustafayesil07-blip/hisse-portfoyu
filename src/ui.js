@@ -1,4 +1,8 @@
 // Bu dosya index.html'den Faz 1'de ayrildi. Icerik birebir tasindi.
+// Gorunum tercihleri icin localStorage anahtarlari. Kullanildiklari yerden
+// once tanimli olsunlar diye burada: sifirlama listesi dosyanin ortasinda.
+var LS_DAG_GORUNUM = 'portfolio_dag_gorunum_v1';
+var LS_ANALIZ_ACIK = 'portfolio_analiz_acik_v1';
 // Sunum katmani: ekranlar, render fonksiyonlari, olay baglantilari.
 // ─── NAVIGATION ──────────────────────
 var curScreen='portfolio';
@@ -636,7 +640,6 @@ function renderAlloc(holdings, totalMV){
 // ─── DAGILIM (portfoy ekraninin bir bolumu) ───────────────────────────
 // Sektor ve hisse kirilimi ayni bolumde; segment ile gecis yapilir.
 var pieChartInst=null;
-var LS_DAG_GORUNUM='portfolio_dag_gorunum_v1';
 var curDagGorunum='sektor';
 try{ var _dg=localStorage.getItem(LS_DAG_GORUNUM); if(_dg==='hisse'||_dg==='sektor') curDagGorunum=_dg; }catch(e){}
 
@@ -1134,7 +1137,7 @@ function kisiSec(v){
 // VERİ YÖNETİMİ — Yedek al / Yedek yükle
 // ═══════════════════════════════════════
 var BACKUP_KEYS = [LS_TX, LS_KUR, LS_TAX, LS_PRICE, LS_NOTES, LS_DAYCHANGE,
-                   LS_SEED_VER, LS_VERGI_OVERRIDE, LS_YUFE, LS_CASH, LS_OWNER_FILTER,
+                   LS_SEED_VER, LS_SEED_APPLIED, LS_VERGI_OVERRIDE, LS_YUFE, LS_CASH, LS_OWNER_FILTER,
                    LS_NAMES];
 
 function buildBackup(){
@@ -1598,8 +1601,9 @@ function islemSonrasiTazele(){
 // eskiden yalnizca bir kismi silinip para hareketleri, Yi-UFE ve vergi
 // girdileri geride kaliyordu.
 var TUM_LS_ANAHTARLAR = [LS_TX, LS_KUR, LS_TAX, LS_PRICE, LS_NOTES, LS_DAYCHANGE,
-  LS_SEED_VER, LS_TX_PREV, LS_VERGI_OVERRIDE, LS_PRICEHIST, LS_NAMES,
-  LS_PRICEAT, LS_YUFE, LS_CASH, LS_OWNER_FILTER];
+  LS_SEED_VER, LS_SEED_APPLIED, LS_TX_PREV, LS_VERGI_OVERRIDE, LS_PRICEHIST,
+  LS_NAMES, LS_PRICEAT, LS_YUFE, LS_CASH, LS_OWNER_FILTER,
+  LS_DAG_GORUNUM, LS_ANALIZ_ACIK];
 
 function resetAll(){
   kapatAyarlar();
@@ -1647,7 +1651,6 @@ function resetAll(){
 // ─── METRİKLER ───────────────────────
 // ─── ANALIZ (portfoy ekraninin acilir bolumu) ─────────────────────────
 // Eski Metrik sekmesinin icerigi. Varsayilan kapali; durum hatirlanir.
-var LS_ANALIZ_ACIK='portfolio_analiz_acik_v1';
 var analizAcik=false;
 try{ analizAcik = localStorage.getItem(LS_ANALIZ_ACIK)==='1'; }catch(e){}
 

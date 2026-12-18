@@ -10,8 +10,14 @@ var LS_PRICE = 'portfolio_prices_v1';
 var LS_NOTES = 'portfolio_notes_v1';
 var LS_DAYCHANGE = 'portfolio_daychange_v1';
 var LS_SEED_VER = 'portfolio_seed_ver';
-var LS_TX_PREV  = 'portfolio_tx_prev_v1'; // seed guncellenmeden once eski islemlerin emniyet kopyasi
-var CURRENT_SEED_VER = '20261212-stmt'; // bump this whenever seed data changes
+// Faz 8 oncesi mekanizmanin biraktigi emniyet kopyasi. Artik yazilmiyor
+// (tohum mevcut islemlerin uzerine yazmadigi icin gerek kalmadi), ama eski
+// kopyasi olan cihazlar ayarlardan geri yukleyebilsin diye okunuyor.
+var LS_TX_PREV  = 'portfolio_tx_prev_v1';
+// Tohum surumu. Artik yalnizca tanilama ve Faz 8 gecisi icin; veri
+// uzerine yazmaz. Yeni islemler eklerken bumplamaya gerek yok: ekleme,
+// kaydin kimligi daha once uygulanmadiysa kendiliginden olur.
+var CURRENT_SEED_VER = '20261212-stmt';
 var LS_VERGI_OVERRIDE = 'portfolio_vergi_override_v1';
 
 // Transactions: [{id, ticker, sector, side:'buy'|'sell', qty, price, komisyon, date, note}]
@@ -154,20 +160,82 @@ function saveVergiOverride(){ try{localStorage.setItem(LS_VERGI_OVERRIDE,JSON.st
 // OptionFlow uygulamasinda ayrica vergilendiriliyor — aksi halde ayni prim
 // iki kez hesaba girer. Kullanici 2026-12-12'de bu yaklasimi onayladi.
 // Seed yeniden uretilirse bu konvansiyon korunmalidir.
-if (!txData.length || localStorage.getItem(LS_SEED_VER) !== CURRENT_SEED_VER) {
-  // Seed degisiminde mevcut islemler uzerine yazilir; once emniyet kopyasi al
-  if (txData.length) {
-    try { localStorage.setItem(LS_TX_PREV, JSON.stringify({
-      savedAt: new Date().toISOString(),
-      fromSeedVer: localStorage.getItem(LS_SEED_VER) || '(bilinmiyor)',
-      tx: txData
-    })); } catch(e) {}
-  }
-  txData  = JSON.parse(JSON.stringify(IBKR_SEED_TX));
-  prices  = JSON.parse(JSON.stringify(IBKR_SEED_PRICES));
-  saveTx(); savePrices();
-  try { localStorage.setItem(LS_SEED_VER, CURRENT_SEED_VER); } catch(e) {}
+// ── TOHUM VERISI: ARTIK UZERINE YAZMAZ ──────────────────────────────
+// Eskiden seed surumu degisince txData butunuyle degistiriliyordu; elle
+// girilen islemler bu yuzden kayboluyordu. Artik yalnizca EKLEME yapilir:
+// daha once bu cihaza uygulanmamis tohum kayitlari eklenir, mevcut hicbir
+// kayit degistirilmez veya silinmez.
+//
+// Uygulanan tohum kimlikleri LS_SEED_APPLIED'de tutulur. Bir kayit bir kez
+// uygulandiktan sonra kullanici onu silerse geri gelmez.
+var LS_SEED_APPLIED = 'portfolio_seed_applied_v1';
+
+// Ayni islemin iki kez girilmesini onlemek icin icerik imzasi. Tohum
+// yeniden uretilirken kimlikler degisse bile ayni islem tekrar eklenmez.
+function txImza(tx){
+  return [(tx.owner||'eda'), String(tx.ticker||'').toUpperCase(), tx.side,
+          tx.date, Number(tx.qty), Number(tx.price)].join('|');
 }
+
+(function tohumuUygula(){
+  var uygulanan = {};
+  var kayitliVar = false;
+  try {
+    var _sa = localStorage.getItem(LS_SEED_APPLIED);
+    if (_sa) { JSON.parse(_sa).forEach(function(id){ uygulanan[String(id)] = 1; }); kayitliVar = true; }
+  } catch(e){}
+
+  // Gecis: bu cihazda eski mekanizma calismissa, uygulanan listesi yoktur.
+  if (!kayitliVar) {
+    var damga = null;
+    try { damga = localStorage.getItem(LS_SEED_VER); } catch(e){}
+    if (damga === CURRENT_SEED_VER) {
+      // Bu tohum surumu zaten butunuyle yazilmis. Hepsini uygulanmis say ki
+      // kullanicinin sildigi kayitlar geri gelmesin.
+      IBKR_SEED_TX.forEach(function(tx){ uygulanan[String(tx.id)] = 1; });
+    } else if (txData.length) {
+      // Daha eski bir tohum uygulanmis. Halihazirda duran kayitlari
+      // uygulanmis say, yalnizca gercekten yeni olanlar eklensin.
+      var mevcutId = {}, mevcutImza = {};
+      txData.forEach(function(tx){ mevcutId[String(tx.id)] = 1; mevcutImza[txImza(tx)] = 1; });
+      IBKR_SEED_TX.forEach(function(tx){
+        if (mevcutId[String(tx.id)] || mevcutImza[txImza(tx)]) uygulanan[String(tx.id)] = 1;
+      });
+    }
+  }
+
+  var varId = {}, varImza = {};
+  txData.forEach(function(tx){ varId[String(tx.id)] = 1; varImza[txImza(tx)] = 1; });
+
+  var eklendi = 0;
+  IBKR_SEED_TX.forEach(function(tx){
+    var k = String(tx.id);
+    if (uygulanan[k] || varId[k] || varImza[txImza(tx)]) return;
+    var kopya = JSON.parse(JSON.stringify(tx));
+    if (!kopya.owner) kopya.owner = 'eda';
+    txData.push(kopya);
+    varId[k] = 1; varImza[txImza(kopya)] = 1;
+    eklendi++;
+  });
+
+  // Her tohum kaydi bundan sonra "uygulanmis" sayilir: kullanici silerse
+  // bir daha geri gelmez.
+  IBKR_SEED_TX.forEach(function(tx){ uygulanan[String(tx.id)] = 1; });
+  try {
+    localStorage.setItem(LS_SEED_APPLIED, JSON.stringify(Object.keys(uygulanan)));
+    localStorage.setItem(LS_SEED_VER, CURRENT_SEED_VER);
+  } catch(e){}
+
+  if (eklendi) saveTx();
+
+  // Fiyatlar yalnizca bos olanlar icin doldurulur; guncel fiyatin uzerine
+  // asla yazilmaz.
+  var fiyatDegisti = false;
+  Object.keys(IBKR_SEED_PRICES).forEach(function(t){
+    if (prices[t] === undefined) { prices[t] = IBKR_SEED_PRICES[t]; fiyatDegisti = true; }
+  });
+  if (fiyatDegisti) savePrices();
+})();
 
 // ═══════════════════════════════════════
 // ISLEM YAZMA (Faz 4)
