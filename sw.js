@@ -1,10 +1,10 @@
-const CACHE = 'portfoy-v17';
+const CACHE = 'portfoy-v18';
 
 // Scope-relative — GitHub Pages /hisse-portfoyu/ veya root'ta doğru çalışır.
 // Faz 1'de tek dosya bolundugu icin uçak modunda tüm parçalar gerekli.
 const CORE = [
   './',
-  './assets/app.css',
+  './assets/app.css','./assets/chart.umd.js',
   './data/market-data.js',
   './data/seed.js','./data/cashflow.js',
   './src/theme.js','./src/boot.js',

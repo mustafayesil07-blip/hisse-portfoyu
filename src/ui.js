@@ -1362,9 +1362,32 @@ function renderMetrics(){
 
   // TWR dönemleri
   var _now = new Date();
-  var _dMTD = computeDietz(new Date(_now.getFullYear(), _now.getMonth(), 1), curOwnerFilter);
-  var _dYTD = computeDietz(new Date(_now.getFullYear(), 0, 1), curOwnerFilter);
-  var _dALL = computeDietz(null, curOwnerFilter);
+  // Portfoy ekraniyla ayni motor: hisse portfoyunun zaman agirlikli getirisi.
+  // Donem basi degeri gecmis fiyat serisinden gelir; seri yoksa '—'.
+  function _twr(basTarih){
+    try{
+      if(!Object.keys(priceHist).length)
+        return {deger:null, sebep:'Geçmiş fiyatlar indirilmedi'};
+      var bugun = new Date().toISOString().slice(0,10);
+      var g = isGunleri(basTarih, bugun);
+      if(g.length<2) return {deger:null, sebep:'Dönem çok kısa'};
+      var r = buildPortfolioSeries(g, priceHist, curOwnerFilter);
+      var dolu = r.seri.filter(function(x){ return x.v>0; });
+      if(dolu.length<2) return {deger:null, sebep:'Bu dönemde yeterli veri yok'};
+      return computeTradeDietz(dolu[0].d, curOwnerFilter, dolu[0].v, dolu[dolu.length-1].v);
+    } catch(e){ return {deger:null, sebep:'Hesaplanamadı'}; }
+  }
+  function _ilkIslemTarihi(){
+    var ilk=null;
+    txData.forEach(function(tx){
+      if(curOwnerFilter && (tx.owner||'eda')!==curOwnerFilter) return;
+      if(ilk===null || tx.date<ilk) ilk=tx.date;
+    });
+    return ilk || (_now.getFullYear()+'-01-01');
+  }
+  var _dMTD = _twr(_now.getFullYear()+'-'+String(_now.getMonth()+1).padStart(2,'0')+'-01');
+  var _dYTD = _twr(_now.getFullYear()+'-01-01');
+  var _dALL = _twr(_ilkIslemTarihi());
 
   // Concentration risk: top holding weight
   var weights = holdings.map(function(h){ return totalMV>0 ? h.marketValue/totalMV : 0; });
@@ -1455,7 +1478,7 @@ function renderMetrics(){
         '<div style="width:1px;background:var(--rim);margin:12px 0"></div>'+
         twrCell('Başından beri', _dALL)+
       '</div>'+
-      '<div style="padding:6px 16px 10px;font-size:9px;color:var(--ink3)">Modified Dietz · yalnızca dış para akışları (yatırma/çekme) ağırlıklandırılır</div>'+
+      '<div style="padding:6px 16px 10px;font-size:9px;color:var(--ink3)">Modified Dietz · hisse portföyü; alım/satım akışları ağırlıklandırılır</div>'+
     '</div>'+
 
     // Summary grid
@@ -1652,9 +1675,13 @@ function perfYtdYuzde(){
     var r = buildPortfolioSeries(gunler, priceHist, curOwnerFilter);
     var dolu = r.seri.filter(function(x){ return x.v>0; });
     if(dolu.length<2) return null;
-    var bas = dolu[0].v, son = dolu[dolu.length-1].v;
+    var bas = dolu[0].v, bitis = dolu[dolu.length-1].v;
     if(bas<=0) return null;
-    return (son-bas)/bas*100;
+    // Degerin degil, GETIRININ yuzdesi: donem icindeki alim/satim akislari
+    // paydadan duselir, yoksa alim yapmak getiriyi dusuk gosterir.
+    var d = computeTradeDietz(dolu[0].d, curOwnerFilter, bas, bitis);
+    if(d && d.deger !== null) return d.deger;
+    return (bitis - bas)/bas*100;
   } catch(e){ return null; }
 }
 
@@ -1803,10 +1830,23 @@ function perfCiz(){
     }
   });
 
-  var degisim = bas>0 ? (son-bas)/bas*100 : 0;
-  var isaret = degisim>=0?'+':'';
-  var eksikNot = r.eksik.length ? ' · '+r.eksik.length+' sembolün fiyatı yok' : '';
-  perfDurum(isaret+fmt$(son-bas)+' · '+isaret+'%'+degisim.toFixed(2)+eksikNot);
+  // DEGER degisimi getiri DEGILDIR: para yatirma/cekme degeri de degistirir.
+  // Donem basi piyasa degeri artik seriden bilindigi icin gercek
+  // (para akisiyla duzeltilmis) getiri hesaplanabiliyor.
+  var d = computeTradeDietz(dolu[0].d, curOwnerFilter, bas, son);
+  var not;
+  if(d && d.deger !== null){
+    var i1 = d.kazanc>=0?'+':'-';
+    var i2 = d.deger>=0?'+':'-';
+    not = i1+fmt$(Math.abs(d.kazanc))+' · '+i2+'%'+Math.abs(d.deger).toFixed(2)+' getiri';
+  } else {
+    var dg = bas>0 ? (son-bas)/bas*100 : 0;
+    var i3 = dg>=0?'+':'-';
+    not = i3+fmt$(Math.abs(son-bas))+' · '+i3+'%'+Math.abs(dg).toFixed(2)+' değer değişimi';
+  }
+  if(r.uyumsuz.length) not += ' · '+r.uyumsuz.map(function(u){return u.ticker;}).join(', ')+' hariç';
+  if(r.atlananGun)     not += ' · '+r.atlananGun+' gün çizilemedi';
+  perfDurum(not);
 }
 
 // Kisi secimini sirayla degistirir (chip'e dokununca).
