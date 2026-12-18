@@ -304,16 +304,6 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 }
 .fab:active{transform:scale(.86)}
 
-/* ── SECTION HEADER ───────────────────── */
-.sh{padding:20px 20px 10px;display:flex;align-items:center;justify-content:space-between}
-.sh-t{font-size:20px;font-weight:700;letter-spacing:-.35px;color:var(--ink)}
-.sh-s{font-size:11px;color:var(--ink3);margin-top:2px}
-.sh-btn{
-  font-size:12px;color:var(--emerald);font-weight:600;
-  padding:7px 15px;background:var(--emerald-bg);
-  border:1px solid rgba(5,150,105,0.22);border-radius:20px;cursor:pointer;
-}
-
 /* ── BADGES ───────────────────────────── */
 .badge{
   display:inline-flex;align-items:center;
@@ -401,37 +391,59 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 .hc-bar{height:4px;background:var(--fill2);border-radius:2px;overflow:hidden}
 .hc-bar-fill{height:100%;border-radius:2px;transition:width .6s cubic-bezier(.16,1,.3,1)}
 
-/* ═══════════════════════════════════════
-   DISTRIBUTION SCREEN
-═══════════════════════════════════════ */
-.dist-hero{
-  margin:12px 20px;background:var(--s1);border:1px solid var(--rim);
-  border-radius:var(--r);padding:20px;box-shadow:var(--sh2);
-}
-.dh-chart-wrap{display:flex;align-items:center;gap:20px}
-.dh-canvas{width:130px!important;height:130px!important;flex-shrink:0}
-.dh-legend{flex:1;display:flex;flex-direction:column;gap:7px}
-.dl-item{display:flex;align-items:center;gap:8px}
-.dl-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
-.dl-name{font-size:12px;color:var(--ink2);flex:1;font-weight:500}
-.dl-pct{font-size:13px;font-weight:700;font-family:'DM Mono',monospace}
 
-.sector-grid{margin:0 20px 12px;display:flex;flex-direction:column;gap:8px}
-.sec-card{
-  background:var(--s1);border:1px solid var(--rim);
-  border-radius:var(--r-sm);padding:14px 16px;
-  box-shadow:var(--sh1);
+/* ═══════════════════════════════════════
+   DAGILIM BOLUMU (portfoy ekrani)
+═══════════════════════════════════════ */
+.dag-halka{display:flex;justify-content:center;padding:20px 0 4px}
+.dag-halka canvas{width:200px!important;height:200px!important}
+.dag-liste{margin-top:14px}
+.dag-satir{
+  display:flex;align-items:center;gap:10px;
+  padding:11px 0;border-bottom:1px solid var(--separator);
 }
-.sc-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.sc-name{font-size:13px;font-weight:700;color:var(--ink)}
-.sc-pct{font-size:14px;font-weight:700;font-family:'DM Mono',monospace}
-.sc-bar{height:5px;background:var(--fill2);border-radius:3px;overflow:hidden}
-.sc-fill{height:100%;border-radius:3px}
-.sc-tickers{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
-.sc-tag{
-  font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;
-  letter-spacing:.2px;text-transform:uppercase;
+.dag-satir:last-child{border-bottom:none}
+.dag-nokta{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+.dag-ad{flex:1;min-width:0;font-size:15px;color:var(--label-1)}
+.dag-alt{
+  font-size:12px;color:var(--label-3);margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
+.dag-sag{flex:0 0 auto;text-align:right}
+.dag-pay{font-size:15px;font-weight:600;color:var(--label-1)}
+.dag-tutar{font-size:12px;color:var(--label-3);margin-top:2px}
+
+/* ═══════════════════════════════════════
+   ANALIZ BOLUMU (acilir kapanir)
+═══════════════════════════════════════ */
+.pf-sec-ac{
+  display:flex;align-items:center;justify-content:space-between;
+  width:100%;background:none;border:none;padding:0;cursor:pointer;
+  font-family:inherit;color:inherit;text-align:left;
+}
+.pf-sec-ok{
+  font-size:22px;color:var(--label-3);line-height:1;
+  transition:transform .2s ease;
+}
+.pf-sec-ac[aria-expanded="true"] .pf-sec-ok{transform:rotate(90deg)}
+.an-grup{padding:20px 0;border-bottom:1px solid var(--separator)}
+.an-grup:last-child{border-bottom:none;padding-bottom:0}
+.an-baslik{font-size:13px;font-weight:600;color:var(--label-2);margin-bottom:10px}
+.an-rozet{font-weight:600;margin-left:8px}
+.an-twr{display:flex;gap:8px}
+.an-twr-h{flex:1;min-width:0;background:var(--fill-1);border-radius:var(--r-sm);padding:14px 8px;text-align:center}
+.an-k{font-size:12px;color:var(--label-2)}
+.an-twr-v{font-size:20px;font-weight:600;letter-spacing:-.3px;margin-top:6px}
+.an-alt{font-size:11px;color:var(--label-3);margin-top:3px;line-height:1.35}
+.an-not{font-size:12px;color:var(--label-3);margin-top:10px;line-height:1.5}
+.an-satir{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 0;border-bottom:1px solid var(--separator);
+}
+.an-satir:last-child{border-bottom:none}
+.an-ad{flex:1;min-width:0;font-size:15px;color:var(--label-1)}
+.an-deger{flex:0 0 auto;text-align:right;font-size:15px;font-weight:600}
+.an-deger .an-alt{font-weight:400}
 
 /* ═══════════════════════════════════════
    TRANSACTIONS SCREEN

@@ -9,7 +9,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function makeEl() {
   return {
-    style: {}, dataset: {}, textContent: '', value: '',
+    style: {}, dataset: {}, textContent: '', value: '', hidden: false,
+    attributes: {},
+    setAttribute(k, v) { this.attributes[k] = String(v); },
+    getAttribute(k) { return k in this.attributes ? this.attributes[k] : null; },
+    removeAttribute(k) { delete this.attributes[k]; },
     classList: { add() {}, remove() {}, contains: () => false },
     appendChild() {}, removeChild() {}, addEventListener() {},
     querySelector: () => null, querySelectorAll: () => [], closest: () => null,
