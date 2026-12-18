@@ -479,20 +479,28 @@ function renderPortfolio(){
   if(hk){hk.textContent=(totalPnl>=0?'+':'')+fmt$(totalPnl).replace('$','');hk.style.color=totalPnl>=0?'var(--emerald)':'var(--rose)';}
   var hc=document.getElementById('heroCount'); if(hc) hc.textContent=holdings.length;
 
-  // Hero TWR
+  // Hero TWR — dis para akislariyla (yatirma/cekme) hesaplanan Modified Dietz.
+  // Hesaplanamayan donem icin uydurma sayi yerine '—' gosterilir; sebep
+  // title ozniteliginde yazar.
   var _n=new Date();
   var _twrs={
-    MTD: computeModifiedDietz(new Date(_n.getFullYear(),_n.getMonth(),1)),
-    YTD: computeModifiedDietz(new Date(_n.getFullYear(),0,1)),
-    '1Y': computeModifiedDietz(new Date(_n.getFullYear()-1,_n.getMonth(),_n.getDate()))
+    MTD: computeDietz(new Date(_n.getFullYear(),_n.getMonth(),1), curOwnerFilter),
+    YTD: computeDietz(new Date(_n.getFullYear(),0,1), curOwnerFilter),
+    '1Y': computeDietz(null, curOwnerFilter)
   };
   ['MTD','YTD','1Y'].forEach(function(k){
     var el=document.getElementById('heroTWR_'+k);
     if(!el) return;
-    var v=_twrs[k];
-    if(v===null){el.textContent='—';el.style.color='rgba(255,255,255,.4)';return;}
-    el.textContent=(v>=0?'+':'')+v.toFixed(2)+'%';
-    el.style.color=v>=0?'var(--emerald)':'var(--rose)';
+    var r=_twrs[k]||{deger:null,sebep:'Hesaplanamadı'};
+    if(r.deger===null){
+      el.textContent='—';
+      el.style.color='rgba(255,255,255,.4)';
+      el.title=r.sebep||'';
+      return;
+    }
+    el.textContent=(r.deger>=0?'+':'')+r.deger.toFixed(2)+'%';
+    el.style.color=r.deger>=0?'var(--emerald)':'var(--rose)';
+    el.title=r.gun+' gun · agirlikli sermaye '+fmt$(r.agirlikliSermaye);
   });
 
   // Sort by daily change % descending (best performers first)
@@ -892,7 +900,7 @@ function vergiOvrClear(id){
 // VERİ YÖNETİMİ — Yedek al / Yedek yükle
 // ═══════════════════════════════════════
 var BACKUP_KEYS = [LS_TX, LS_KUR, LS_TAX, LS_PRICE, LS_NOTES, LS_DAYCHANGE,
-                   LS_SEED_VER, LS_VERGI_OVERRIDE, LS_YUFE];
+                   LS_SEED_VER, LS_VERGI_OVERRIDE, LS_YUFE, LS_CASH, LS_OWNER_FILTER];
 
 function buildBackup(){
   var data={};
@@ -909,7 +917,8 @@ function buildBackup(){
       islem:(txData||[]).length,
       kur:Object.keys(kurData||{}).length,
       yufe:Object.keys(yufeData||{}).length,
-      matrahOverride:Object.keys(vergiOverride||{}).length
+      matrahOverride:Object.keys(vergiOverride||{}).length,
+      paraHareketi:(cashData||[]).length
     },
     data:data
   };
@@ -1296,9 +1305,9 @@ function renderMetrics(){
 
   // TWR dönemleri
   var _now = new Date();
-  var twrMTD = computeModifiedDietz(new Date(_now.getFullYear(), _now.getMonth(), 1));
-  var twrYTD = computeModifiedDietz(new Date(_now.getFullYear(), 0, 1));
-  var twr1Y  = computeModifiedDietz(new Date(_now.getFullYear()-1, _now.getMonth(), _now.getDate()));
+  var _dMTD = computeDietz(new Date(_now.getFullYear(), _now.getMonth(), 1), curOwnerFilter);
+  var _dYTD = computeDietz(new Date(_now.getFullYear(), 0, 1), curOwnerFilter);
+  var _dALL = computeDietz(null, curOwnerFilter);
 
   // Concentration risk: top holding weight
   var weights = holdings.map(function(h){ return totalMV>0 ? h.marketValue/totalMV : 0; });
@@ -1361,13 +1370,20 @@ function renderMetrics(){
   else if(hhiPct>10){riskLabel='Orta Konsantrasyon';riskColor='var(--amber)';}
   else{riskLabel='İyi Çeşitlendirilmiş';riskColor='var(--emerald)';}
 
-  function twrCell(label, val) {
+  // Hesaplanamayan donemde '—' gosterilir ve nedeni hucrenin altinda yazar;
+  // uydurma bir yuzde uretilmez.
+  function twrCell(label, r) {
+    var val = r && typeof r.deger === 'number' ? r.deger : null;
     var na = val === null;
     var color = na ? 'var(--ink3)' : val >= 0 ? 'var(--emerald)' : 'var(--rose)';
     var txt   = na ? '—' : (val >= 0 ? '+' : '') + val.toFixed(2) + '%';
+    var alt   = na && r && r.sebep
+      ? '<div style="font-size:8px;line-height:1.3;color:var(--ink3);margin-top:5px">'+escHtml(r.sebep)+'</div>'
+      : (!na ? '<div style="font-size:8px;color:var(--ink3);margin-top:5px">'+r.gun+' gün</div>' : '');
     return '<div style="flex:1;text-align:center;padding:14px 8px">'+
       '<div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin-bottom:8px">'+label+'</div>'+
       '<div style="font-size:22px;font-weight:800;font-family:DM Mono,monospace;color:'+color+'">'+txt+'</div>'+
+      alt+
     '</div>';
   }
 
@@ -1376,13 +1392,13 @@ function renderMetrics(){
     '<div style="background:var(--s1);border:1px solid var(--rim);border-radius:14px;margin-bottom:16px;overflow:hidden;box-shadow:var(--sh1)">'+
       '<div style="padding:12px 16px 0;font-size:11px;font-weight:800;color:var(--ink2);letter-spacing:.3px">⏱ Time Weighted Return</div>'+
       '<div style="display:flex;gap:0">'+
-        twrCell('MTD', twrMTD)+
+        twrCell('MTD', _dMTD)+
         '<div style="width:1px;background:var(--rim);margin:12px 0"></div>'+
-        twrCell('YTD', twrYTD)+
+        twrCell('YTD', _dYTD)+
         '<div style="width:1px;background:var(--rim);margin:12px 0"></div>'+
-        twrCell('1 Yıl', twr1Y)+
+        twrCell('Başından beri', _dALL)+
       '</div>'+
-      '<div style="padding:6px 16px 10px;font-size:9px;color:var(--ink3)">Modified Dietz yöntemi · Nakit akışı ağırlıklı</div>'+
+      '<div style="padding:6px 16px 10px;font-size:9px;color:var(--ink3)">Modified Dietz · yalnızca dış para akışları (yatırma/çekme) ağırlıklandırılır</div>'+
     '</div>'+
 
     // Summary grid

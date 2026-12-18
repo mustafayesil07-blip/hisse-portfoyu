@@ -63,6 +63,44 @@ function saveYufe(){ try{localStorage.setItem(LS_YUFE,JSON.stringify(yufeData));
   if(changed) saveYufe();
 })();
 
+// Dış para hareketleri: [{id, owner, date, tryAmount, type, desc}]
+// Tohum katmanı BİRLEŞTİRİCİDİR: yalnızca id'si bulunmayan satırları ekler,
+// kullanıcının eklediğini veya düzelttiğini asla silmez/üzerine yazmaz.
+// (txData'daki "seed sürümü değişince üzerine yaz" davranışı burada YOK.)
+var LS_CASH = 'portfolio_cash_v1';
+var cashData = [];
+try { var _c=localStorage.getItem(LS_CASH); if(_c) cashData=JSON.parse(_c); } catch(e){}
+function saveCash(){ try{localStorage.setItem(LS_CASH,JSON.stringify(cashData));}catch(e){} }
+(function(){
+  if (typeof IBKR_SEED_CASH === 'undefined') return;
+  var mevcut = {};
+  cashData.forEach(function(cf){ if(cf && cf.id) mevcut[cf.id]=true; });
+  var eklendi = false;
+  IBKR_SEED_CASH.forEach(function(cf){
+    if(!mevcut[cf.id]){ cashData.push(JSON.parse(JSON.stringify(cf))); eklendi=true; }
+  });
+  if(eklendi){
+    cashData.sort(function(a,b){ return String(a.date).localeCompare(String(b.date)); });
+    saveCash();
+  }
+})();
+
+// Kisi filtresi tercihi: null = birlesik (varsayilan), 'eda' | 'mustafa' = tek kisi.
+// Kullanicinin 2026-12-12'deki secimi: varsayilan birlesik, istege bagli ayri, hatirlansin.
+var LS_OWNER_FILTER = 'portfolio_owner_filter_v1';
+var curOwnerFilter = null;
+try {
+  var _of = localStorage.getItem(LS_OWNER_FILTER);
+  if(_of === 'eda' || _of === 'mustafa') curOwnerFilter = _of;
+} catch(e){}
+function setOwnerFilter(o){
+  curOwnerFilter = (o === 'eda' || o === 'mustafa') ? o : null;
+  try {
+    if(curOwnerFilter) localStorage.setItem(LS_OWNER_FILTER, curOwnerFilter);
+    else localStorage.removeItem(LS_OWNER_FILTER);
+  } catch(e){}
+}
+
 // Manuel vergi matrah overrides: { txId: tryValue } (endeksleme için)
 var vergiOverride = {};
 try { var _vo=localStorage.getItem(LS_VERGI_OVERRIDE); if(_vo) vergiOverride=JSON.parse(_vo); } catch(e){}

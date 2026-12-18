@@ -21,6 +21,7 @@ function makeEl() {
 export const SOURCES = [
   'data/market-data.js',
   'data/seed.js',
+  'data/cashflow.js',
   'src/store.js',
   'src/calc.js',
   'src/ui.js',
