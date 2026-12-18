@@ -124,19 +124,26 @@
      TRANSACTIONS SCREEN
 ═══════════════════════════════ -->
 <div class="screen" id="screen-tx">
-  <div class="sh">
-    <div><div class="sh-t">İşlemler</div><div class="sh-s" id="txSub">—</div></div>
-    <div class="sh-btn" onclick="openAddTrade()">+ Yeni</div>
-  </div>
-  <div class="fp" id="txFilter">
-    <div class="fpb on" data-txf="all">Tümü</div>
-    <div class="fpb" data-txf="buy">Alım</div>
-    <div class="fpb" data-txf="sell">Satım</div>
-  </div>
-  <div style="padding:0 16px 10px">
-    <input id="txSearch" type="search" placeholder="🔍 Hisse ara (örn. SRXH)" oninput="renderTx(curTxFilter)"
-      style="width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--rim);background:var(--s1);color:var(--ink);font-size:14px;font-family:inherit;box-shadow:var(--sh1);outline:none">
-  </div>
+  <section class="pf-sec">
+    <div class="pf-sec-head">
+      <div class="pf-sec-t">İşlemler</div>
+      <button class="pf-link" onclick="openAddTrade()">+ Yeni</button>
+    </div>
+    <div class="pf-sec-sub" id="txSub" style="margin-top:4px">—</div>
+
+    <input id="txSearch" class="tx-search" type="search" inputmode="search"
+           placeholder="Sembol ara" oninput="renderTx()" autocomplete="off">
+
+    <div class="tx-controls">
+      <div class="seg" id="txSideSeg"></div>
+      <div class="seg" id="txOwnerSeg"></div>
+    </div>
+    <div class="tx-sortrow">
+      <label class="tx-sort-lbl" for="txSort">Sırala</label>
+      <select id="txSort" class="tx-sort" onchange="txSiralaDegis(this.value)"></select>
+    </div>
+  </section>
+
   <div id="txList" class="txlist"></div>
 </div>
 

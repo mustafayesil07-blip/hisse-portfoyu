@@ -345,3 +345,89 @@ test('computeTradeDietz donem basi degeri yoksa sayi uretmez', () => {
   const c = seriCtx();
   assert.equal(c.computeTradeDietz('2026-01-02','ayse',null).deger, null);
 });
+
+// ─────────── Islem yazma (Faz 4) ───────────
+function yazmaCtx(){
+  return loadApp({ storage: {
+    portfolio_seed_ver: '20261212-stmt',
+    portfolio_cash_v1: '[]',
+    portfolio_tx_v1: JSON.stringify([
+      { id: 101, ticker:'AAA', sector:'Tek', side:'buy', qty:10, price:5, komisyon:1,
+        date:'2026-02-02', owner:'eda', note:'ilk', assigned:true, lotMatch:[{d:'x'}] },
+      { id: '202', ticker:'BBB', sector:'Tek', side:'sell', qty:3, price:9, komisyon:0,
+        date:'2026-03-03', owner:'mustafa' },
+    ]),
+  }}).ctx;
+}
+
+test('txBul id tipi farkli olsa da bulur (tohum sayi, yeni kayit metin)', () => {
+  const c = yazmaCtx();
+  assert.equal(c.txBul(101).ticker, 'AAA');
+  assert.equal(c.txBul('101').ticker, 'AAA');
+  assert.equal(c.txBul(202).ticker, 'BBB');
+  assert.equal(c.txBul('yok'), null);
+});
+
+test('txEkle sembolu buyuk harfe cevirir ve kaydeder', () => {
+  const c = yazmaCtx();
+  const t = c.txEkle({ ticker:' ccc ', qty:4, price:2.5, date:'2026-04-04', side:'buy' });
+  assert.equal(t.ticker, 'CCC');
+  assert.equal(t.owner, 'eda');
+  assert.equal(t.komisyon, 0);
+  assert.equal(c.txData.length, 3);
+  assert.equal(JSON.parse(c.localStorage.getItem('portfolio_tx_v1')).length, 3);
+});
+
+test('txEkle gecersiz kaydi reddeder', () => {
+  const c = yazmaCtx();
+  assert.throws(()=>c.txEkle({ ticker:'', qty:1, price:1, date:'2026-01-01' }), /Sembol/);
+  assert.throws(()=>c.txEkle({ ticker:'X', qty:0, price:1, date:'2026-01-01' }), /Adet/);
+  assert.throws(()=>c.txEkle({ ticker:'X', qty:1, price:0, date:'2026-01-01' }), /Fiyat/);
+  assert.throws(()=>c.txEkle({ ticker:'X', qty:1, price:1 }), /Tarih/);
+  assert.equal(c.txData.length, 2, 'reddedilen kayit eklenmemeli');
+});
+
+test('txGuncelle yalnizca verilen alanlari degistirir, digerlerini korur', () => {
+  const c = yazmaCtx();
+  c.txGuncelle(101, { qty: 12, price: 6 });
+  const t = c.txBul(101);
+  assert.equal(t.qty, 12);
+  assert.equal(t.price, 6);
+  assert.equal(t.komisyon, 1,  'dokunulmayan alan korunmali');
+  assert.equal(t.note, 'ilk',  'not korunmali');
+  assert.equal(t.assigned, true, 'atama isareti korunmali');
+  assert.ok(t.lotMatch,          'elle lot secimi korunmali');
+});
+
+test('txGuncelle gecersiz degeri reddeder ve kaydi bozmaz', () => {
+  const c = yazmaCtx();
+  assert.throws(()=>c.txGuncelle(101, { qty: -5 }), /Adet/);
+  assert.equal(c.txBul(101).qty, 10);
+});
+
+test('txSil kaydi ve ona bagli matrah girisini birlikte siler', () => {
+  const c = loadApp({ storage: {
+    portfolio_seed_ver: '20261212-stmt',
+    portfolio_cash_v1: '[]',
+    portfolio_tx_v1: JSON.stringify([
+      { id:'202', ticker:'BBB', sector:'Tek', side:'sell', qty:3, price:9, komisyon:0,
+        date:'2026-03-03', owner:'eda' },
+    ]),
+    portfolio_vergi_override_v1: JSON.stringify({ '202': 1234 }),
+  }}).ctx;
+  assert.equal(c.vergiOverride['202'], 1234);
+  assert.equal(c.txSil('202'), 1);
+  assert.equal(c.txData.length, 0);
+  assert.equal(c.vergiOverride['202'], undefined, 'silinen islemin matrahi da gitmeli');
+  assert.throws(()=>c.txSil('202'), /bulunamadı/);
+});
+
+test('silme/duzenleme pozisyonlara aninda yansir', () => {
+  const c = yazmaCtx();
+  c.prices.AAA = 7;
+  assert.equal(c.computeHoldings('eda').find(h=>h.ticker==='AAA').qty, 10);
+  c.txGuncelle(101, { qty: 25 });
+  assert.equal(c.computeHoldings('eda').find(h=>h.ticker==='AAA').qty, 25);
+  c.txSil(101);
+  assert.equal(c.computeHoldings('eda').find(h=>h.ticker==='AAA'), undefined);
+});

@@ -158,3 +158,76 @@ if (!txData.length || localStorage.getItem(LS_SEED_VER) !== CURRENT_SEED_VER) {
   saveTx(); savePrices();
   try { localStorage.setItem(LS_SEED_VER, CURRENT_SEED_VER); } catch(e) {}
 }
+
+// ═══════════════════════════════════════
+// ISLEM YAZMA (Faz 4)
+// ═══════════════════════════════════════
+// Tek giris noktasi: her degisiklik buradan gecer ve kaydedilir.
+// id'ler hem sayi hem metin olabilir (eski tohum kayitlari sayi,
+// yeni kayitlar Date.now()), bu yuzden karsilastirma metin uzerinden.
+function txBul(id){
+  var ara = String(id);
+  for(var i=0;i<txData.length;i++) if(String(txData[i].id) === ara) return txData[i];
+  return null;
+}
+
+function txEkle(kayit){
+  if(!kayit || !kayit.ticker) throw new Error('Sembol gerekli');
+  if(!(kayit.qty > 0))        throw new Error('Adet sıfırdan büyük olmalı');
+  if(!(kayit.price > 0))      throw new Error('Fiyat sıfırdan büyük olmalı');
+  if(!kayit.date)             throw new Error('Tarih gerekli');
+  var yeni = {
+    id: kayit.id != null ? kayit.id : Date.now(),
+    ticker: String(kayit.ticker).trim().toUpperCase(),
+    sector: kayit.sector || 'Diğer',
+    side: kayit.side === 'sell' ? 'sell' : 'buy',
+    qty: Number(kayit.qty),
+    price: Number(kayit.price),
+    komisyon: Number(kayit.komisyon) || 0,
+    date: kayit.date,
+    owner: kayit.owner || 'eda'
+  };
+  if(kayit.note)     yeni.note = kayit.note;
+  if(kayit.assigned) yeni.assigned = true;
+  if(kayit.lotMatch) yeni.lotMatch = kayit.lotMatch;
+  txData.push(yeni);
+  saveTx();
+  return yeni;
+}
+
+// Yalnizca verilen alanlari degistirir. lotMatch, assigned ve note gibi
+// alanlara dokunulmaz — duzenleme ekraninda gosterilmeseler de korunurlar.
+function txGuncelle(id, yama){
+  var tx = txBul(id);
+  if(!tx) throw new Error('İşlem bulunamadı');
+  if(yama.qty   !== undefined && !(Number(yama.qty)   > 0)) throw new Error('Adet sıfırdan büyük olmalı');
+  if(yama.price !== undefined && !(Number(yama.price) > 0)) throw new Error('Fiyat sıfırdan büyük olmalı');
+  if(yama.ticker !== undefined){
+    var t = String(yama.ticker).trim().toUpperCase();
+    if(!t) throw new Error('Sembol gerekli');
+    tx.ticker = t;
+  }
+  if(yama.sector   !== undefined) tx.sector   = yama.sector;
+  if(yama.side     !== undefined) tx.side     = yama.side === 'sell' ? 'sell' : 'buy';
+  if(yama.qty      !== undefined) tx.qty      = Number(yama.qty);
+  if(yama.price    !== undefined) tx.price    = Number(yama.price);
+  if(yama.komisyon !== undefined) tx.komisyon = Number(yama.komisyon) || 0;
+  if(yama.date     !== undefined) tx.date     = yama.date;
+  if(yama.owner    !== undefined) tx.owner    = yama.owner;
+  saveTx();
+  return tx;
+}
+
+function txSil(id){
+  var ara = String(id);
+  var once = txData.length;
+  for(var i=txData.length-1;i>=0;i--) if(String(txData[i].id) === ara) txData.splice(i,1);
+  if(txData.length === once) throw new Error('İşlem bulunamadı');
+  // Silinen islemin elle girilmis vergi matrahi da anlamini yitirir
+  if(typeof vergiOverride !== 'undefined' && vergiOverride[ara] !== undefined){
+    delete vergiOverride[ara];
+    if(typeof saveVergiOverride === 'function') saveVergiOverride();
+  }
+  saveTx();
+  return once - txData.length;
+}
