@@ -387,7 +387,7 @@ function doHoldingTrade(ticker, side){
   txData.push(tx); saveTx();
   document.querySelector('.overlay').remove();
   renderPortfolio();
-  if(curScreen==='tx') renderTx(curTxFilter);
+  if(curScreen==='tx') renderTx();
   if(curScreen==='dist') renderDist();
 }
 
@@ -668,60 +668,167 @@ function renderDist(){
 }
 
 // ─── TRANSACTIONS ─────────────────────
-var curTxFilter='all';
 function toggleTxOwner(id){
-  var tx=txData.find(function(t){return t.id===id;});
+  // id metin olarak gelir (satirdaki rozetten); txBul metin karsilastirir.
+  var tx=txBul(id);
   if(!tx) return;
   var cycle={eda:'mustafa',mustafa:'ayse',ayse:'eda'};
-  tx.owner = cycle[tx.owner||'eda']||'mustafa';
-  saveTx();
-  renderTx(curTxFilter);
+  txGuncelle(tx.id, {owner: cycle[tx.owner||'eda']||'mustafa'});
+  renderTx();
+  renderPortfolio();
   if(curScreen==='vergi') renderVergi();
 }
 
-function renderTx(filter){
-  curTxFilter=filter;
-  var all=[...txData].reverse();
-  var f=filter==='all'?all:all.filter(function(t){return t.side===filter;});
-  var sInp=document.getElementById('txSearch');
-  var q=sInp?sInp.value.trim().toUpperCase():'';
-  if(q) f=f.filter(function(t){return (t.ticker||'').toUpperCase().indexOf(q)>-1;});
-  var sub=document.getElementById('txSub');
-  if(sub) sub.textContent = q ? (f.length+' / '+txData.length+' işlem · "'+q+'"') : (txData.length+' işlem');
-  var list=document.getElementById('txList');
-  if(!list) return;
-  if(!f.length){list.innerHTML='<div class="empty"><div class="empty-ico">📋</div>'+(q?('"'+q+'" için işlem bulunamadı'):'İşlem yok')+'</div>';return;}
-  list.innerHTML=f.map(function(tx){
-    var c=tickerColor(tx.ticker);
-    var total=tx.qty*tx.price+(tx.side==='buy'?tx.komisyon:-tx.komisyon);
-    var owner=tx.owner||'eda';
-    return '<div class="txcard">'+
-      '<div class="tx-side tx-'+(tx.side)+'">'+( tx.side==='buy'?'AL':'SAT')+'</div>'+
-      '<div class="tx-body">'+
-        '<div class="tx-ticker">'+tx.ticker+
-          '<span style="font-size:10px;background:var(--s3);color:var(--ink2);padding:1px 6px;border-radius:5px;margin-left:7px">'+tx.sector+'</span>'+
-        '</div>'+
-        '<div class="tx-meta">'+tx.date+' · '+fmtQty(tx.qty)+' adet @ '+fmt$(tx.price)+' · Kom: '+fmt$(tx.komisyon)+'</div>'+
-      '</div>'+
-      '<div class="tx-right" style="align-items:flex-end">'+
-        '<div class="tx-total" style="color:'+(tx.side==='buy'?'var(--rose)':'var(--emerald)')+'">'+
-          (tx.side==='buy'?'-':'+')+fmt$(total)+'</div>'+
-        '<button class="owner-badge '+(owner==='eda'?'eda':owner==='mustafa'?'mus':'ays')+'" data-txid="'+tx.id+'" onclick="toggleTxOwner('+tx.id+')">'+
-          (owner==='eda'?'EDA':owner==='mustafa'?'MUS':'AYŞ')+
-        '</button>'+
-      '</div>'+
-    '</div>';
-  }).join('');
+// ═══════════════════════════════════════
+// ISLEMLER EKRANI (Faz 4)
+// ═══════════════════════════════════════
+var LS_TX_SORT = 'portfolio_tx_sort_v1';
+var curTxFilter = 'all';          // all | buy | sell
+var curTxOwner  = '';             // '' = tum kisiler
+var curTxSort   = 'tarih-yeni';
+try { var _ts=localStorage.getItem(LS_TX_SORT); if(_ts) curTxSort=_ts; } catch(e){}
+
+var TX_SIRALAMA = [
+  {k:'tarih-yeni', ad:'Tarih — yeniden eskiye'},
+  {k:'tarih-eski', ad:'Tarih — eskiden yeniye'},
+  {k:'tutar-buyuk',ad:'Tutar — büyükten küçüğe'},
+  {k:'tutar-kucuk',ad:'Tutar — küçükten büyüğe'},
+  {k:'sembol',     ad:'Sembol — A\u2192Z'}
+];
+
+var AYLAR = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran',
+             'Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+
+function txTutar(tx){
+  // Alimda odenen, satista eline gecen tutar (komisyon dahil).
+  return tx.qty*tx.price + (tx.side==='buy' ? (tx.komisyon||0) : -(tx.komisyon||0));
+}
+// Ay basligi zaten ay/yil soyledigi icin satirda yalnizca gun yazar;
+// gruplanmamis siralamada tam tarih gerekir.
+var AY_KISA = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+function txTarihKisa(d, grupluMu){
+  if(!d) return '';
+  var p = String(d).split('-');
+  if(p.length < 3) return d;
+  var gunAy = p[2]+' '+(AY_KISA[parseInt(p[1],10)-1]||'');
+  return grupluMu ? gunAy : (gunAy+' '+p[0]);
+}
+function kisiKisa(o){ return o==='mustafa' ? 'MUS' : o==='ayse' ? 'AYŞ' : 'EDA'; }
+function kisiRenk(o){
+  return o==='mustafa' ? 'background:var(--violet-bg);color:var(--violet)'
+       : o==='ayse'    ? 'background:var(--mint-bg);color:var(--mint)'
+                       : 'background:var(--sky-bg);color:var(--sky)';
 }
 
-document.addEventListener('click',function(e){
-  var p=e.target.closest('[data-txf]');
-  if(p){
-    document.querySelectorAll('.fpb[data-txf]').forEach(function(x){x.classList.remove('on');});
-    p.classList.add('on');
-    renderTx(p.dataset.txf);
+function txFiltreDegis(v){ curTxFilter=v; renderTx(); }
+function txKisiDegis(v){   curTxOwner=v;  renderTx(); }
+function txSiralaDegis(v){
+  curTxSort=v;
+  try{ localStorage.setItem(LS_TX_SORT, v); }catch(e){}
+  renderTx();
+}
+
+function txKontrolleriCiz(){
+  var yan=document.getElementById('txSideSeg');
+  if(yan) yan.innerHTML=[['all','Tümü'],['buy','Alım'],['sell','Satım']].map(function(x){
+    return '<button aria-pressed="'+(curTxFilter===x[0]?'true':'false')+'" onclick="txFiltreDegis(\''+x[0]+'\')">'+x[1]+'</button>';
+  }).join('');
+
+  var kisi=document.getElementById('txOwnerSeg');
+  if(kisi) kisi.innerHTML=[['','Herkes'],['eda','Eda'],['mustafa','Mustafa'],['ayse','Ayşe']].map(function(x){
+    return '<button aria-pressed="'+(curTxOwner===x[0]?'true':'false')+'" onclick="txKisiDegis(\''+x[0]+'\')">'+x[1]+'</button>';
+  }).join('');
+
+  var sec=document.getElementById('txSort');
+  if(sec && !sec.options.length){
+    sec.innerHTML=TX_SIRALAMA.map(function(x){
+      return '<option value="'+x.k+'">'+escHtml(x.ad)+'</option>';
+    }).join('');
   }
-});
+  if(sec) sec.value=curTxSort;
+}
+
+// filter parametresi eski cagrilarla uyum icin; verilirse yan filtreyi degistirir.
+function renderTx(filter){
+  if(filter) curTxFilter=filter;
+  txKontrolleriCiz();
+
+  var sInp=document.getElementById('txSearch');
+  var q=sInp?sInp.value.trim().toUpperCase():'';
+
+  var liste=txData.filter(function(tx){
+    if(curTxFilter!=='all' && tx.side!==curTxFilter) return false;
+    if(curTxOwner && (tx.owner||'eda')!==curTxOwner) return false;
+    if(q && (tx.ticker||'').toUpperCase().indexOf(q)===-1) return false;
+    return true;
+  });
+
+  liste.sort(function(a,b){
+    switch(curTxSort){
+      case 'tarih-eski':  return (a.date||'').localeCompare(b.date||'');
+      case 'tutar-buyuk': return txTutar(b)-txTutar(a);
+      case 'tutar-kucuk': return txTutar(a)-txTutar(b);
+      case 'sembol':      return (a.ticker||'').localeCompare(b.ticker||'') ||
+                                 (b.date||'').localeCompare(a.date||'');
+      default:            return (b.date||'').localeCompare(a.date||'');
+    }
+  });
+
+  var alim = liste.filter(function(t){return t.side==='buy';});
+  var satim= liste.filter(function(t){return t.side==='sell';});
+  var sub=document.getElementById('txSub');
+  if(sub){
+    var kisaD=function(v){ return '$'+Math.round(v).toLocaleString('en-US'); };
+    var p = liste.length+' işlem';
+    if(liste.length!==txData.length) p += ' / '+txData.length;
+    if(alim.length)  p += ' · '+alim.length+' alım '+kisaD(alim.reduce(function(s,t){return s+txTutar(t);},0));
+    if(satim.length) p += ' · '+satim.length+' satım '+kisaD(satim.reduce(function(s,t){return s+txTutar(t);},0));
+    sub.textContent=p;
+  }
+
+  var list=document.getElementById('txList');
+  if(!list) return;
+  if(!liste.length){
+    list.innerHTML='<div class="tx-bos">'+(q?('"'+escHtml(q)+'" için işlem bulunamadı')
+      :'Bu filtreyle eşleşen işlem yok')+'</div>';
+    return;
+  }
+
+  // Tarihe gore siralandiysa aya gore grupla; baska siralamada gruplamak
+  // yaniltici olur (ayni ay birden cok yerde gorunur).
+  var aylaGrupla = (curTxSort==='tarih-yeni' || curTxSort==='tarih-eski');
+  var html='', sonAy=null;
+  liste.forEach(function(tx){
+    if(aylaGrupla){
+      var ay=(tx.date||'').slice(0,7);
+      if(ay!==sonAy){
+        sonAy=ay;
+        var ayTx=liste.filter(function(t){return (t.date||'').slice(0,7)===ay;});
+        var net=ayTx.reduce(function(s,t){return s+(t.side==='buy'?txTutar(t):-txTutar(t));},0);
+        var p=ay.split('-');
+        html+='<div class="tx-ay"><span>'+(AYLAR[parseInt(p[1],10)-1]||'')+' '+p[0]+'</span>'+
+              '<span class="tx-ay-tutar">'+ayTx.length+' işlem · net '+(net>=0?'-':'+')+'$'+Math.round(Math.abs(net)).toLocaleString('en-US')+'</span></div>';
+      }
+    }
+    var owner=tx.owner||'eda';
+    var alimMi=tx.side==='buy';
+    html+='<div class="txrow" onclick="openEditTrade(\''+escHtml(String(tx.id))+'\')">'+
+      '<div class="tx-yon '+(alimMi?'tx-al':'tx-sat')+'">'+(alimMi?'AL':'SAT')+'</div>'+
+      '<div class="tx-govde">'+
+        '<div class="tx-sembol">'+escHtml(tx.ticker)+'</div>'+
+        '<div class="tx-alt">'+escHtml(txTarihKisa(tx.date, aylaGrupla))+' · '+fmtQty(tx.qty)+
+          '<span class="tx-adet"> adet</span> @ '+fmt$(tx.price)+'</div>'+
+      '</div>'+
+      '<div class="tx-sag">'+
+        '<div class="tx-tutar" style="color:'+(alimMi?'var(--accent-red)':'var(--accent-green)')+'">'+
+          (alimMi?'-':'+')+fmt$(txTutar(tx))+'</div>'+
+        '<button class="tx-kisi" style="'+kisiRenk(owner)+'" '+
+          'onclick="event.stopPropagation();toggleTxOwner(\''+escHtml(String(tx.id))+'\')">'+kisiKisa(owner)+'</button>'+
+      '</div>'+
+    '</div>';
+  });
+  list.innerHTML=html;
+}
 
 // ─── VERGİ ────────────────────────────
 var curVergiOwner = 'eda';
@@ -1227,12 +1334,26 @@ function kurEkle(){
 function kurSil(d){delete kurData[d];saveKur();renderVergi();}
 
 // ─── ADD TRADE MODAL ──────────────────
-function openAddTrade(){
+function openEditTrade(id){
+  var tx = txBul(id);
+  if(!tx){ alert('İşlem bulunamadı'); return; }
+  openAddTrade(tx);
+}
+
+// duzenlenen verilirse form o islemle dolar ve kaydet onu gunceller.
+function openAddTrade(duzenlenen){
   var m=document.createElement('div'); m.className='overlay';
+  // Portfoyde kullanilan sektorler listeye eklenir; duzenlerken mevcut
+  // sektor listede yoksa secim sessizce baska bir sektore kayardi.
   var sectors=['Teknoloji','E-Ticaret','Sosyal Medya','Finans','Sağlık','Enerji','Diğer'];
+  txData.forEach(function(t){ if(t.sector && sectors.indexOf(t.sector)===-1) sectors.push(t.sector); });
+  if(duzenlenen && duzenlenen.sector && sectors.indexOf(duzenlenen.sector)===-1) sectors.push(duzenlenen.sector);
+  sectors.sort(function(a,b){ return a.localeCompare(b,'tr'); });
+
   m.innerHTML='<div class="sheet">'+
     '<div class="sheet-handle"></div>'+
-    '<div class="sheet-title">İşlem Ekle</div>'+
+    '<div class="sheet-title">'+(duzenlenen?'İşlemi Düzenle':'İşlem Ekle')+'</div>'+
+    '<input type="hidden" id="tx-editing" value="'+(duzenlenen?escHtml(String(duzenlenen.id)):'')+'">'+
     '<div class="owner-toggle">'+
       '<button class="ot-btn eda on" id="ot-eda" onclick="setTxOwner(\'eda\')">Eda</button>'+
       '<button class="ot-btn mus" id="ot-mus" onclick="setTxOwner(\'mustafa\')">Mustafa</button>'+
@@ -1258,11 +1379,48 @@ function openAddTrade(){
     '</div>'+
     '<div class="ffull"><label class="fi-lbl">Güncel Fiyat ($) — opsiyonel</label><input id="tx-curprice" type="number" class="fi" placeholder="213.50" step="0.01"></div>'+
     '<button class="btn-buy" id="tx-savebtn" onclick="saveTrade()">✅ Alım Kaydet</button>'+
+    (duzenlenen ? '<button class="btn-ghost" style="color:var(--accent-red)" onclick="silIslem(\''+escHtml(String(duzenlenen.id))+'\')">🗑 İşlemi Sil</button>' : '')+
     '<button class="btn-ghost" onclick="this.closest(\'.overlay\').remove()">İptal</button>'+
   '</div>';
   document.body.appendChild(m);
-  m.querySelector('#tx-date').value=new Date().toISOString().split('T')[0];
+
+  if(duzenlenen){
+    m.querySelector('#tx-ticker').value = duzenlenen.ticker||'';
+    m.querySelector('#tx-sector').value = duzenlenen.sector||'Diğer';
+    m.querySelector('#tx-qty').value    = duzenlenen.qty;
+    m.querySelector('#tx-price').value  = duzenlenen.price;
+    m.querySelector('#tx-kom').value    = duzenlenen.komisyon||0;
+    m.querySelector('#tx-date').value   = duzenlenen.date||'';
+    setTxOwner(duzenlenen.owner||'eda');
+    switchTab(duzenlenen.side||'buy');
+    var cp=m.querySelector('#tx-curprice'); if(cp) cp.parentElement.style.display='none';
+    // Atama ve lot secimi gibi alanlar formda yok ama kayitta korunur;
+    // kullaniciya belli olsun diye not dusuluyor.
+    if(duzenlenen.assigned || duzenlenen.lotMatch || duzenlenen.note){
+      var not=document.createElement('div');
+      not.style.cssText='font-size:11px;line-height:1.5;color:var(--label-3);margin:-4px 0 12px';
+      not.textContent=(duzenlenen.assigned?'Opsiyon atamasından gelen lot. ':'')+
+                      (duzenlenen.lotMatch?'Elle lot seçimi var. ':'')+
+                      (duzenlenen.note?('Not: '+duzenlenen.note):'')+
+                      ' Bu bilgiler düzenlemede korunur.';
+      m.querySelector('#tx-savebtn').before(not);
+    }
+  } else {
+    m.querySelector('#tx-date').value=new Date().toISOString().split('T')[0];
+  }
   m.addEventListener('click',function(e){if(e.target===m)m.remove();});
+}
+
+function silIslem(id){
+  var tx=txBul(id);
+  if(!tx) return;
+  var ozet=tx.ticker+' · '+(tx.side==='buy'?'alım':'satım')+' · '+
+           fmtQty(tx.qty)+' adet @ '+fmt$(tx.price)+' · '+tx.date;
+  if(!confirm('Bu işlem silinsin mi?\n\n'+ozet+
+     '\n\nSilme geri alınamaz; portföy ve vergi hesabı buna göre değişir.')) return;
+  try { txSil(id); } catch(e){ alert(e.message); return; }
+  var ov=document.querySelector('.overlay'); if(ov) ov.remove();
+  islemSonrasiTazele();
 }
 
 function setTxOwner(owner){
@@ -1289,29 +1447,39 @@ function switchTab(side){
 }
 
 function saveTrade(){
-  var ticker=(document.getElementById('tx-ticker').value||'').trim().toUpperCase();
-  if(!ticker){alert('Ticker gerekli');return;}
-  var qty=parseFloat(document.getElementById('tx-qty').value);
-  var price=parseFloat(document.getElementById('tx-price').value);
-  if(!qty||!price){alert('Adet ve fiyat gerekli');return;}
-  var tx={
-    id:Date.now(),
-    ticker,
-    sector:document.getElementById('tx-sector').value,
-    side:document.getElementById('tx-side').value,
-    qty,price,
-    komisyon:parseFloat(document.getElementById('tx-kom').value)||0,
-    date:document.getElementById('tx-date').value,
-    owner:document.getElementById('tx-owner')?document.getElementById('tx-owner').value:'eda',
-    note:''
+  var el=function(id){ return document.getElementById(id); };
+  var duzenlenenId = el('tx-editing') ? el('tx-editing').value : '';
+  var kayit = {
+    ticker:   el('tx-ticker').value,
+    sector:   el('tx-sector').value,
+    side:     el('tx-side').value,
+    qty:      parseFloat(el('tx-qty').value),
+    price:    parseFloat(el('tx-price').value),
+    komisyon: parseFloat(el('tx-kom').value) || 0,
+    date:     el('tx-date').value,
+    owner:    el('tx-owner') ? el('tx-owner').value : 'eda'
   };
-  var cp=parseFloat(document.getElementById('tx-curprice').value);
-  if(cp>0){ prices[ticker]=cp; savePrices(); }
-  txData.push(tx); saveTx();
-  document.querySelector('.overlay').remove();
+  try {
+    if(duzenlenenId) txGuncelle(duzenlenenId, kayit);
+    else             txEkle(kayit);
+  } catch(e){ alert(e.message); return; }
+
+  var cp=parseFloat(el('tx-curprice') ? el('tx-curprice').value : '');
+  if(cp>0){ prices[String(kayit.ticker).trim().toUpperCase()]=cp; savePrices(); }
+
+  var ov=document.querySelector('.overlay'); if(ov) ov.remove();
+  islemSonrasiTazele();
+}
+
+// Islem degisikliginden etkilenen her ekran yeniden cizilir. Vergi matrahi
+// ve performans serisi de islemlere bagli oldugu icin acik olan ekran
+// eski veriyle kalmamali.
+function islemSonrasiTazele(){
   renderPortfolio();
-  if(curScreen==='tx') renderTx(curTxFilter);
-  if(curScreen==='dist') renderDist();
+  if(curScreen==='tx')      renderTx();
+  if(curScreen==='dist')    renderDist();
+  if(curScreen==='vergi')   renderVergi();
+  if(curScreen==='metrics') renderMetrics();
 }
 
 // ─── RESET ───────────────────────────
