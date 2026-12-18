@@ -66,6 +66,16 @@ var tickerNames = {};
 try { var _tn=localStorage.getItem(LS_NAMES); if(_tn) tickerNames=JSON.parse(_tn); } catch(e){}
 function saveNames(){ try{localStorage.setItem(LS_NAMES,JSON.stringify(tickerNames));}catch(e){} }
 
+// Fiyatlarin en son ne zaman cekildigi. Verinin tazeligini ayarlar sayfasinda
+// gostermek icin; yedege dahil edilmez (eski bir damga yaniltici olur).
+var LS_PRICEAT = 'portfolio_price_updated_v1';
+var priceUpdatedAt = null;
+try { priceUpdatedAt = localStorage.getItem(LS_PRICEAT) || null; } catch(e){}
+function savePriceUpdatedAt(iso){
+  priceUpdatedAt = iso;
+  try{ localStorage.setItem(LS_PRICEAT, iso); }catch(e){}
+}
+
 var tickerNotes = {};
 try { var _n=localStorage.getItem(LS_NOTES); if(_n) tickerNotes=JSON.parse(_n); } catch(e){}
 
