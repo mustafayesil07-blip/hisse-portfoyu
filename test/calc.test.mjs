@@ -251,3 +251,97 @@ test('Dietz fonlama gecmisi tamken gercek yuzde uretir', () => {
   assert.ok(Math.abs(r.deger - beklenen) < 0.01, r.deger + ' vs ' + beklenen);
   assert.equal(r.bmv, 0);
 });
+
+// ─────────── Performans serisi ───────────
+const H = {                       // iki sembollu kucuk gecmis
+  AAA: { '2026-01-02':10, '2026-01-05':12, '2026-01-06':11 },
+  BBB: { '2026-01-02':5,  '2026-01-05':5,  '2026-01-06':6  },
+};
+function seriCtx(){
+  return loadApp({ storage: {
+    portfolio_seed_ver: '20261212-stmt',
+    portfolio_cash_v1: '[]',
+    portfolio_tx_v1: JSON.stringify([
+      { id:'a', ticker:'AAA', sector:'Tek', side:'buy',  qty:100, price:10, komisyon:0, date:'2026-01-02', owner:'ayse' },
+      { id:'b', ticker:'BBB', sector:'Tek', side:'buy',  qty:200, price:5,  komisyon:0, date:'2026-01-05', owner:'ayse' },
+      { id:'c', ticker:'AAA', sector:'Tek', side:'sell', qty:40,  price:12, komisyon:0, date:'2026-01-05', owner:'ayse' },
+    ]),
+  }}).ctx;
+}
+
+test('qtyOnDate o gune kadarki islemleri toplar', () => {
+  const c = seriCtx();
+  assert.equal(c.qtyOnDate('AAA','2026-01-01','ayse'), 0);
+  assert.equal(c.qtyOnDate('AAA','2026-01-02','ayse'), 100);
+  assert.equal(c.qtyOnDate('AAA','2026-01-05','ayse'), 60);
+  assert.equal(c.qtyOnDate('BBB','2026-01-02','ayse'), 0);
+});
+
+test('seri her gun icin adet x o gunun kapanisini toplar', () => {
+  const c = seriCtx();
+  const r = c.buildPortfolioSeries(['2026-01-02','2026-01-05','2026-01-06'], H, 'ayse');
+  assert.equal(r.seri.length, 3);
+  assert.equal(r.seri[0].v, 100*10);            // yalniz AAA
+  assert.equal(r.seri[1].v, 60*12 + 200*5);     // AAA kismi satildi + BBB alindi
+  assert.equal(r.seri[2].v, 60*11 + 200*6);
+});
+
+test('hafta sonu/tatilde en son kapanis kullanilir', () => {
+  const c = seriCtx();
+  // 01-07 serilerde yok: 01-06 kapanisi tasinir
+  const r = c.buildPortfolioSeries(['2026-01-07'], H, 'ayse');
+  assert.equal(r.seri[0].v, 60*11 + 200*6);
+});
+
+test('elde olan sembolun o gun fiyati yoksa gun hic cizilmez', () => {
+  const c = seriCtx();
+  // BBB serisi 01-05'te basliyor; 01-02'de BBB elde degil, sorun yok.
+  // AAA serisini kirpinca 01-02 cizilemez olmali.
+  const eksikH = { AAA: { '2026-01-05':12 }, BBB: H.BBB };
+  const r = c.buildPortfolioSeries(['2026-01-02','2026-01-05'], eksikH, 'ayse');
+  assert.equal(r.atlananGun, 1);
+  assert.equal(r.seri.length, 1);
+  assert.equal(r.seri[0].d, '2026-01-05');
+});
+
+test('olcegi kayan sembol seriden cikarilir ve sebebi bildirilir', () => {
+  const c = seriCtx();
+  // AAA kapanislari 20 kat yuksek: islem fiyatlariyla uyusmuyor
+  const kayik = { AAA: { '2026-01-02':200, '2026-01-05':240, '2026-01-06':220 }, BBB: H.BBB };
+  const r = c.buildPortfolioSeries(['2026-01-06'], kayik, 'ayse');
+  assert.equal(r.uyumsuz.length, 1);
+  assert.equal(r.uyumsuz[0].ticker, 'AAA');
+  assert.match(r.uyumsuz[0].sebep, /kat düşük|kat yüksek/);
+  assert.equal(r.atlananGun, 1, 'AAA hala elde oldugu icin o gun cizilemez');
+});
+
+test('opsiyon atamasindan gelen lot olcek kontrolune girmez', () => {
+  // Atamada maliyet strike fiyatidir; piyasa fiyatindan cok farkli olabilir.
+  const { ctx: c } = loadApp({ storage: {
+    portfolio_seed_ver: '20261212-stmt',
+    portfolio_cash_v1: '[]',
+    portfolio_tx_v1: JSON.stringify([
+      { id:'a', ticker:'AAA', sector:'Tek', side:'buy', qty:100, price:50, komisyon:0,
+        date:'2026-01-02', owner:'ayse', assigned:true },
+      { id:'b', ticker:'AAA', sector:'Tek', side:'sell', qty:100, price:10.1, komisyon:0,
+        date:'2026-01-06', owner:'ayse' },
+    ]),
+  }});
+  const r = c.buildPortfolioSeries(['2026-01-05'], { AAA: H.AAA }, 'ayse');
+  assert.equal(r.uyumsuz.length, 0, 'strike fiyati uyumsuzluk sayilmamali');
+});
+
+test('computeTradeDietz alim/satimi dis akis sayar, para hareketini degil', () => {
+  const c = seriCtx();
+  // 01-02 basi: BMV 1000. Donemde BBB alimi +1000, AAA satisi -480.
+  const r = c.computeTradeDietz('2026-01-02', 'ayse', 1000, 60*11 + 200*6);
+  assert.ok(r.deger !== null, r.sebep);
+  assert.equal(r.netAkis, 1000 - 480);
+  assert.equal(r.islem, 2);
+  assert.equal(Math.round(r.kazanc), Math.round((660+1200) - 1000 - 520));
+});
+
+test('computeTradeDietz donem basi degeri yoksa sayi uretmez', () => {
+  const c = seriCtx();
+  assert.equal(c.computeTradeDietz('2026-01-02','ayse',null).deger, null);
+});

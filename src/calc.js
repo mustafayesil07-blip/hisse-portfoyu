@@ -390,7 +390,10 @@ function marketValue(owner){
 // sifirdan acilmistir ve tum dis akislar donem icindedir.
 // periodStart verilirse donem basi piyasa degeri gerekir; gecmis fiyat
 // serisi olmadan bu bilinemez, bu yuzden {deger:null, sebep:...} doner.
-function computeDietz(periodStart, owner){
+// bmvBilinen: donem basi piyasa degeri. Gecmis fiyat serisinden gelir.
+// Verildiginde donem oncesi fonlama gecmisi gerekmez — baslangic degeri
+// zaten elde oldugu icin oncesi hesabi etkilemez.
+function computeDietz(periodStart, owner, bmvBilinen){
   var today = new Date(); today.setHours(0,0,0,0);
   var sonStr = today.toISOString().split('T')[0];
   var akislar = getCashflows(owner);
@@ -412,18 +415,20 @@ function computeDietz(periodStart, owner){
   if(periodStart && basStr > akislar[0].date){
     return {deger:null, sebep:'Dönem başı piyasa değeri bilinmiyor (geçmiş fiyat serisi gerekir)'};
   }
-  if(ilkIslem !== null && ilkIslem < akislar[0].date){
-    return {deger:null, sebep:'İlk işlem ' + ilkIslem + ', ilk para hareketi ' + akislar[0].date +
-      ' — o tarihten önceki para hareketleri eksik'};
-  }
-  if(ilkIslem !== null && basStr > ilkIslem){
-    return {deger:null, sebep:'Dönem başı piyasa değeri bilinmiyor (geçmiş fiyat serisi gerekir)'};
+  if(bmvBilinen == null){
+    if(ilkIslem !== null && ilkIslem < akislar[0].date){
+      return {deger:null, sebep:'İlk işlem ' + ilkIslem + ', ilk para hareketi ' + akislar[0].date +
+        ' — o tarihten önceki para hareketleri eksik'};
+    }
+    if(ilkIslem !== null && basStr > ilkIslem){
+      return {deger:null, sebep:'Dönem başı piyasa değeri bilinmiyor (geçmiş fiyat serisi gerekir)'};
+    }
   }
 
   var T = (today - new Date(basStr + 'T00:00:00')) / 86400000;
   if(T <= 0) return {deger:null, sebep:'Dönem henüz başlamadı'};
 
-  var bmv = 0, F = 0, agirlikli = 0, eksikKur = 0;
+  var bmv = (bmvBilinen != null) ? bmvBilinen : 0, F = 0, agirlikli = 0, eksikKur = 0;
   akislar.forEach(function(cf){
     if(cf.date < basStr || cf.date > sonStr) return;
     var u = cfUsd(cf);
@@ -442,6 +447,7 @@ function computeDietz(periodStart, owner){
   var emv = marketValue(owner);
   return {
     deger: (emv - bmv - F) / payda * 100,
+    kazanc: emv - bmv - F,
     bmv: bmv, emv: emv, netAkis: F, agirlikliSermaye: payda,
     gun: Math.round(T), baslangic: basStr
   };
@@ -596,34 +602,82 @@ function sonKapanis(seri, siraliGunler, gun){
   return bulunan === null ? null : seri[bulunan];
 }
 
+// Gecmis fiyat serisi ile islem kayitlarinin ayni olcekte olup olmadigini
+// dogrular. Olcek kayarsa (bolunme kaydedilmemis, sembol baska bir sirkete
+// gecmis) grafik sessizce yanlis cizilir — bunu yapmak yerine o sembol
+// disarida birakilir ve sebebi bildirilir.
+//
+// Opsiyon atamasindan gelen lotlar STRIKE fiyatiyla kaydedilir; piyasa
+// fiyatiyla ayni olmasi beklenmez, bu yuzden kontrole girmezler.
+function seriTutarliMi(ticker, seri, siraliGunler){
+  if(!siraliGunler.length) return {tamam:false, sebep:'fiyat serisi boş'};
+  var oranlar = [];
+  txData.forEach(function(tx){
+    if(tx.ticker !== ticker || tx.assigned) return;
+    if(tx.date < siraliGunler[0]) return;       // seri o tarihi kapsamiyor
+    var k = sonKapanis(seri, siraliGunler, tx.date);
+    if(!k) return;
+    oranlar.push(tx.price / k);
+  });
+  // Karsilastirilacak islem yoksa (islemler serinin baslangicindan eski)
+  // aksini gosteren kanit da yok demektir: seri kullanilir, ama dogrulanmadi
+  // olarak isaretlenir.
+  if(!oranlar.length) return {tamam:true, dogrulanmadi:true};
+  oranlar.sort(function(a,b){ return a-b; });
+  var ortanca = oranlar[Math.floor(oranlar.length/2)];
+  // Band bilerek genis: spinoff'tan gelen lotlarin fiyati piyasa fiyati
+  // degil, bolunen maliyetin birim karsiligidir (or. THRM 1,3 kat). Amac
+  // kucuk sapmalari elemek degil, olcek kaymasini (bolunme, sembol
+  // degisikligi — or. PBK 20 kat) yakalamak.
+  if(ortanca < 0.6 || ortanca > 1.7){
+    return {tamam:false, sebep:'işlem fiyatları seriden ' +
+      (ortanca>1 ? ortanca.toFixed(1)+' kat yüksek' : (1/ortanca).toFixed(1)+' kat düşük') +
+      ' (bölünme veya sembol değişikliği olabilir)'};
+  }
+  return {tamam:true};
+}
+
 // gunler: artan sirada 'YYYY-MM-DD' dizisi.
 // gecmis: { TICKER: {'YYYY-MM-DD': kapanis} }
-// Doner: { seri:[{d,v}], eksik:[sembol], kapsanan:n }
+//
+// Bir gun ancak O GUN ELDE OLAN HER sembolun fiyati varsa cizilir. Eksik
+// fiyatli gun atlanir; yoksa portfoy degeri o gun suni bir sekilde duser
+// ve grafik gercek bir kayip gostermis gibi okunur.
 function buildPortfolioSeries(gunler, gecmis, owner){
   var semboller = tumSemboller(owner);
-  var eksik = [];
-  var hazir = {};
+  var eksik = [], uyumsuz = [], dogrulanmayan = [], hazir = {};
+
   semboller.forEach(function(tk){
-    var s = gecmis && gecmis[tk];
-    if(!s || !Object.keys(s).length){ eksik.push(tk); return; }
-    hazir[tk] = { seri: s, gunler: Object.keys(s).sort() };
+    var seri = gecmis && gecmis[tk];
+    if(!seri || !Object.keys(seri).length){ eksik.push(tk); return; }
+    var sirali = Object.keys(seri).sort();
+    var kontrol = seriTutarliMi(tk, seri, sirali);
+    if(!kontrol.tamam){ uyumsuz.push({ticker:tk, sebep:kontrol.sebep}); return; }
+    if(kontrol.dogrulanmadi) dogrulanmayan.push(tk);
+    hazir[tk] = { seri: seri, gunler: sirali };
   });
 
-  var seri = gunler.map(function(g){
-    var toplam = 0;
-    semboller.forEach(function(tk){
+  var seri = [], atlanan = 0;
+  gunler.forEach(function(g){
+    var toplam = 0, tamam = true;
+    for(var i=0; i<semboller.length; i++){
+      var tk = semboller[i];
       var adet = qtyOnDate(tk, g, owner);
-      if(adet <= 0) return;
+      if(adet <= 0) continue;
       var h = hazir[tk];
-      if(!h) return;                     // fiyati olmayan sembol toplama girmez
-      var fiyat = sonKapanis(h.seri, h.gunler, g);
-      if(fiyat == null) return;
+      var fiyat = h ? sonKapanis(h.seri, h.gunler, g) : null;
+      if(fiyat == null){ tamam = false; break; }   // o gun eksik: gun atlanir
       toplam += adet * fiyat;
-    });
-    return { d: g, v: toplam };
+    }
+    if(tamam) seri.push({ d:g, v:toplam });
+    else atlanan++;
   });
 
-  return { seri: seri, eksik: eksik, kapsanan: semboller.length - eksik.length, toplam: semboller.length };
+  return {
+    seri: seri, eksik: eksik, uyumsuz: uyumsuz, dogrulanmayan: dogrulanmayan,
+    atlananGun: atlanan,
+    kapsanan: Object.keys(hazir).length, toplam: semboller.length
+  };
 }
 
 // Iki tarih arasindaki is gunlerini (hafta ici) uretir.
@@ -637,4 +691,51 @@ function isGunleri(basStr, sonStr){
     d.setDate(d.getDate() + 1);
   }
   return out;
+}
+
+// ── Hisse portfoyunun zaman agirlikli getirisi ────────────────────
+//
+// NEDEN AYRI BIR FONKSIYON: computeDietz hesaba yatirilan/cekilen parayi
+// dis akis sayar. Ama bu uygulama NAKIT BAKIYESINI TUTMUYOR — yalnizca
+// hisseleri. Yatirilan 142.000 $'in bir kismi nakitte ya da opsiyonda
+// duruyorsa, hisse degeriyle hesap duzeyindeki akisi ayni denklemde
+// kullanmak anlamsiz sonuc verir (denenmisti: -%99).
+//
+// Dogrusu hisse portfoyunu kendi basina bir alt portfoy saymaktir:
+// disaridan giren = alimlar, disari cikan = satislar. Boylece getiri
+// yalnizca hisselerin performansini olcer; nakit yonetimi disinda kalir.
+//
+//            EMV - BMV - F
+//   R = ───────────────────── ,  F = alimlar - satislar
+//            BMV + Σ(wi·Fi)
+function computeTradeDietz(basStr, owner, bmv, emv){
+  if(bmv == null) return {deger:null, sebep:'Dönem başı değeri bilinmiyor'};
+  var bugun = new Date(); bugun.setHours(0,0,0,0);
+  var sonStr = bugun.toISOString().slice(0,10);
+  var T = (bugun - new Date(basStr + 'T00:00:00')) / 86400000;
+  if(T <= 0) return {deger:null, sebep:'Dönem henüz başlamadı'};
+
+  var F = 0, agirlikli = 0, adet = 0;
+  txData.forEach(function(tx){
+    if(owner && (tx.owner||'eda') !== owner) return;
+    if(tx.date <= basStr || tx.date > sonStr) return;   // donem basi degerine zaten dahil
+    var akis = (tx.side === 'buy')
+      ?  (tx.qty*tx.price + (tx.komisyon||0))
+      : -(tx.qty*tx.price - (tx.komisyon||0));
+    var gecen = (new Date(tx.date + 'T00:00:00') - new Date(basStr + 'T00:00:00')) / 86400000;
+    var wi = Math.max(0, Math.min(1, (T - gecen) / T));
+    F += akis;
+    agirlikli += wi * akis;
+    adet++;
+  });
+
+  var payda = bmv + agirlikli;
+  if(payda <= 0) return {deger:null, sebep:'Ağırlıklı sermaye tabanı pozitif değil'};
+  var son = (emv != null) ? emv : marketValue(owner);
+  return {
+    deger: (son - bmv - F)/payda*100,
+    kazanc: son - bmv - F,
+    bmv: bmv, emv: son, netAkis: F, islem: adet,
+    gun: Math.round(T), baslangic: basStr
+  };
 }

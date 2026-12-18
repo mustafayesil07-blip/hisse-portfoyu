@@ -17,7 +17,10 @@
 <script src="src/boot.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<!-- Chart.js uygulamayla birlikte gelir (npm chart.js@4.4.0, UMD derlemesi).
+     CDN'den gelseydi service worker capraz-kaynak dosyayi onbellege
+     alamaz, ucak modunda grafikler cizilmezdi. -->
+<script src="assets/chart.umd.js"></script>
 <link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
