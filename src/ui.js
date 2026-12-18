@@ -22,19 +22,18 @@ function go(name){
 
 // ─── PORTFOLIO SCREEN ─────────────────
 
-// ─── PRICE FETCHER ────────────────────────────────────────────────
-// Architecture: Frontend → /api/quote (Netlify Function) → Yahoo Finance
-// Deploy kılavuzu için README.md dosyasına bak.
-// PROXY_BASE: deploy sonrası Netlify URL'ini buraya yaz.
-// Geliştirme sırasında: netlify dev çalışıyorsa http://localhost:8888
+// ─── FIYAT CEKME ──────────────────────────────────────────────────
+// Akis: uygulama -> /api/quote (Vercel sunucusuz fonksiyonu) -> Yahoo Finance.
+// Yahoo'ya tarayicidan dogrudan istek atilamaz (CORS), bu yuzden araya
+// kendi fonksiyonumuz giriyor.
+//
+// PROXY_BASE Vercel adresine sabitlenmistir: GitHub Pages'te statik dosya
+// servisi var ama sunucusuz fonksiyon yok, dolayisiyla fiyat cekme oradan
+// da Vercel'e gider. Ayni origin'de calisirken '' birakmak yeterli olurdu.
 // ─────────────────────────────────────────────────────────────────
 
 var _fetchInProgress = false;
 var _lastPriceUpdate = null;
-
-// ── Proxy base URL ────────────────────────────────────────────────
-// Deploy sonrası '' bırak (aynı origin). Başka domain ise tam URL yaz.
-// Örn: 'https://benim-portfoy.netlify.app'
 var PROXY_BASE = 'https://hisse-portfoyu.vercel.app';
 
 function setBtnState(btn, html, color, disabled) {
@@ -331,7 +330,7 @@ function openHolding(ticker){
       // NOTE TAB
       '<div id="htab-note-content" style="display:none">' +
         '<div style="margin-bottom:10px;font-size:12px;color:var(--ink2)">Bu hisse için kişisel notunuzu yazın:</div>' +
-        '<textarea id="hn_note" style="width:100%;min-height:120px;background:var(--fill2);border:1px solid var(--rim2);border-radius:11px;padding:12px;color:var(--ink);font-family:DM Sans,sans-serif;font-size:13px;outline:none;resize:vertical;transition:border-color .15s" placeholder="Örn: Covered call için hedef fiyat $25, Flight 8 katalizörünü bekliyorum...">' + escHtml(tickerNotes[ticker]||'') + '</textarea>' +
+        '<textarea id="hn_note" style="width:100%;min-height:120px;background:var(--fill2);border:1px solid var(--rim2);border-radius:11px;padding:12px;color:var(--ink);font-family:inherit;font-size:13px;outline:none;resize:vertical;transition:border-color .15s" placeholder="Örn: Covered call için hedef fiyat $25, Flight 8 katalizörünü bekliyorum...">' + escHtml(tickerNotes[ticker]||'') + '</textarea>' +
         '<button class="btn-buy" data-action="hnote-save" style="margin-top:8px">💾 Notu Kaydet</button>' +
         (tickerNotes[ticker] ? '<button class="btn-ghost" data-action="hnote-delete">Notu Sil</button>' : '') +
       '</div>' +
@@ -2144,7 +2143,7 @@ function chartTemasiniUygula(){
   if (typeof Chart === 'undefined') return;
   Chart.defaults.color = temaTokeni('--label-2', '#64748B');
   Chart.defaults.borderColor = temaTokeni('--separator', 'rgba(60,60,67,0.12)');
-  Chart.defaults.font.family = temaTokeni('--font-text', "'DM Sans', sans-serif");
+  Chart.defaults.font.family = temaTokeni('--font-text', 'system-ui, sans-serif');
 }
 chartTemasiniUygula();
 
