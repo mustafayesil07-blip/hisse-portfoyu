@@ -219,20 +219,20 @@ function openHolding(ticker){
         '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:16px">' +
           '<div style="background:var(--fill);border-radius:10px;padding:12px;text-align:center">' +
             '<div style="font-size:10px;color:var(--ink3);text-transform:uppercase;letter-spacing:.5px;font-weight:700;margin-bottom:6px">Piyasa Değeri</div>' +
-            '<div style="font-size:15px;font-weight:700;font-family:DM Mono,monospace">' + fmt$(h.marketValue) + '</div>' +
+            '<div style="font-size:15px;font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums">' + fmt$(h.marketValue) + '</div>' +
           '</div>' +
           '<div style="background:var(--fill);border-radius:10px;padding:12px;text-align:center">' +
             '<div style="font-size:10px;color:var(--ink3);text-transform:uppercase;letter-spacing:.5px;font-weight:700;margin-bottom:6px">Maliyet Bazı</div>' +
-            '<div style="font-size:15px;font-weight:700;font-family:DM Mono,monospace">' + fmt$(h.costBasis) + '</div>' +
+            '<div style="font-size:15px;font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums">' + fmt$(h.costBasis) + '</div>' +
           '</div>' +
           '<div style="background:var(--fill);border-radius:10px;padding:12px;text-align:center">' +
             '<div style="font-size:10px;color:var(--ink3);text-transform:uppercase;letter-spacing:.5px;font-weight:700;margin-bottom:6px">Adet</div>' +
-            '<div style="font-size:15px;font-weight:700;font-family:DM Mono,monospace">' + fmtQty(h.qty) + '</div>' +
+            '<div style="font-size:15px;font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums">' + fmtQty(h.qty) + '</div>' +
           '</div>' +
         '</div>' +
         '<div style="background:var(--fill);border-radius:12px;padding:14px;margin-bottom:12px">' +
-          '<div style="display:flex;justify-content:space-between;margin-bottom:8px"><span style="font-size:12px;color:var(--ink2)">Ort. Maliyet</span><span style="font-weight:700;font-family:DM Mono,monospace">$' + h.avgCost.toFixed(2) + '</span></div>' +
-          '<div style="display:flex;justify-content:space-between;margin-bottom:8px"><span style="font-size:12px;color:var(--ink2)">Güncel Fiyat</span><span style="font-weight:700;font-family:DM Mono,monospace">$' + h.currentPrice.toFixed(2) + '</span></div>' +
+          '<div style="display:flex;justify-content:space-between;margin-bottom:8px"><span style="font-size:12px;color:var(--ink2)">Ort. Maliyet</span><span style="font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums">$' + h.avgCost.toFixed(2) + '</span></div>' +
+          '<div style="display:flex;justify-content:space-between;margin-bottom:8px"><span style="font-size:12px;color:var(--ink2)">Güncel Fiyat</span><span style="font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums">$' + h.currentPrice.toFixed(2) + '</span></div>' +
           '<div style="display:flex;justify-content:space-between;margin-bottom:8px"><span style="font-size:12px;color:var(--ink2)">Fark</span><span style="font-weight:700;color:' + (h.unrealizedPnl>=0?'var(--emerald)':'var(--rose)') + '">' + (h.unrealizedPnl>=0?'+':'') + fmt$(h.unrealizedPnl) + ' (' + h.unrealizedPct.toFixed(2) + '%)</span></div>' +
           '<div style="display:flex;justify-content:space-between"><span style="font-size:12px;color:var(--ink2)">Sektör</span><span style="font-weight:600">' + h.sector + '</span></div>' +
         '</div>' +
@@ -251,7 +251,7 @@ function openHolding(ticker){
               '<div style="font-size:11px;color:var(--ink3);margin-top:2px">' + (tx.date||'—') + (tx.komisyon ? ' · Kom: $' + tx.komisyon.toFixed(2) : '') + '</div>' +
             '</div>' +
             '<div style="text-align:right;flex-shrink:0">' +
-              '<div style="font-size:13px;font-weight:700;font-family:DM Mono,monospace;color:var(--ink)">$' + total.toFixed(2) + '</div>' +
+              '<div style="font-size:13px;font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:var(--ink)">$' + total.toFixed(2) + '</div>' +
               '<div style="font-size:10px;color:var(--ink3);margin-top:2px">toplam</div>' +
             '</div>' +
           '</div>';
@@ -568,7 +568,7 @@ function renderPortfolio(){
               var ecol = ec >= 0 ? 'var(--emerald)' : 'var(--rose)';
               extHtml = '<div style="display:inline-flex;align-items:center;gap:4px;margin-top:3px;background:rgba(217,119,6,.10);border:1px solid rgba(217,119,6,.2);border-radius:6px;padding:2px 6px">'
                 + '<span style="font-size:9px;font-weight:700;color:var(--amber)">PRE</span>'
-                + '<span style="font-size:10px;font-weight:700;font-family:DM Mono,monospace;color:'+ecol+'">$'+ep.toFixed(2)+' ('+esign+ec.toFixed(2)+'%)</span>'
+                + '<span style="font-size:10px;font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:'+ecol+'">$'+ep.toFixed(2)+' ('+esign+ec.toFixed(2)+'%)</span>'
                 + '</div>';
             } else if (showPost) {
               var ep = dc.postMarketPrice; var ec = dc.postMarketChangePct || 0;
@@ -576,7 +576,7 @@ function renderPortfolio(){
               var ecol = ec >= 0 ? 'var(--emerald)' : 'var(--rose)';
               extHtml = '<div style="display:inline-flex;align-items:center;gap:4px;margin-top:3px;background:rgba(2,132,199,.08);border:1px solid rgba(2,132,199,.2);border-radius:6px;padding:2px 6px">'
                 + '<span style="font-size:9px;font-weight:700;color:var(--sky)">POST</span>'
-                + '<span style="font-size:10px;font-weight:700;font-family:DM Mono,monospace;color:'+ecol+'">$'+ep.toFixed(2)+' ('+esign+ec.toFixed(2)+'%)</span>'
+                + '<span style="font-size:10px;font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:'+ecol+'">$'+ep.toFixed(2)+' ('+esign+ec.toFixed(2)+'%)</span>'
                 + '</div>';
             }
           }
@@ -619,7 +619,7 @@ function renderDist(){
   if (typeof Chart !== 'undefined' && cv) {
     pieChartInst=new Chart(cv.getContext('2d'),{
       type:'doughnut',
-      data:{labels:labels,datasets:[{data:data,backgroundColor:colors,borderColor:'#FFFFFF',borderWidth:2.5,hoverOffset:5}]},
+      data:{labels:labels,datasets:[{data:data,backgroundColor:colors,borderColor:temaTokeni('--surface-1','#FFFFFF'),borderWidth:2.5,hoverOffset:5}]},
       options:{responsive:false,cutout:'62%',plugins:{legend:{display:false}}}
     });
   } else if (cv) {
@@ -897,6 +897,54 @@ function vergiOvrClear(id){
 }
 
 // ═══════════════════════════════════════
+// SEGMENT KONTROLLERI (tema, kişi)
+// ═══════════════════════════════════════
+// Secili olani vurgulayan, dokunma hedefi 44px'e yakin basit bir
+// segment kontrolu. Degerler escHtml'den gecirilir.
+function segmentKontrol(secenekler, aktif, fnAdi){
+  var h = '<div style="display:flex;gap:3px;background:var(--fill-1);border-radius:10px;padding:3px">';
+  secenekler.forEach(function(o){
+    var on = (o.value === aktif);
+    h += '<button onclick="'+fnAdi+'(\''+escHtml(o.value)+'\')" '+
+      'aria-pressed="'+(on?'true':'false')+'" '+
+      'style="flex:1;border:none;cursor:pointer;border-radius:8px;padding:9px 6px;'+
+      'font-family:inherit;font-size:13px;font-weight:'+(on?'600':'400')+';'+
+      'background:'+(on?'var(--segment-on)':'transparent')+';'+
+      'color:'+(on?'var(--segment-on-label, var(--label-1))':'var(--label-2)')+';'+
+      'box-shadow:'+(on?'var(--sh1)':'none')+';transition:background .15s,color .15s">'+
+      escHtml(o.label)+'</button>';
+  });
+  return h + '</div>';
+}
+
+function temaSecici(){
+  var secim = (typeof getTheme === 'function') ? getTheme() : 'system';
+  return segmentKontrol([
+    {value:'light',  label:'Açık'},
+    {value:'dark',   label:'Koyu'},
+    {value:'system', label:'Sistem'}
+  ], secim, 'temaSec');
+}
+function temaSec(v){
+  if (typeof setTheme === 'function') setTheme(v);
+  openVeriMenu(); // acik olan sayfayi tazele ki secim yeni yerinde gorunsun
+}
+
+function kisiSecici(){
+  return segmentKontrol([
+    {value:'',        label:'Birleşik'},
+    {value:'eda',     label:'Eda'},
+    {value:'mustafa', label:'Mustafa'}
+  ], curOwnerFilter || '', 'kisiSec');
+}
+function kisiSec(v){
+  setOwnerFilter(v || null);
+  renderPortfolio();
+  if (typeof renderMetrics === 'function' && document.getElementById('screen-metrics')) renderMetrics();
+  openVeriMenu();
+}
+
+// ═══════════════════════════════════════
 // VERİ YÖNETİMİ — Yedek al / Yedek yükle
 // ═══════════════════════════════════════
 var BACKUP_KEYS = [LS_TX, LS_KUR, LS_TAX, LS_PRICE, LS_NOTES, LS_DAYCHANGE,
@@ -1097,9 +1145,13 @@ function openVeriMenu(){
     '<div class="sheet-handle"></div>'+
     '<div class="sheet-title">Veri Yönetimi</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;margin:14px 0 18px">'+
-      stat('İşlem',c.islem)+stat('Kur',c.kur)+stat('YİÜFE',c.yufe)+stat('Matrah',c.matrahOverride)+
+      stat('İşlem',c.islem)+stat('Para',c.paraHareketi)+stat('Kur',c.kur)+stat('YİÜFE',c.yufe)+
     '</div>'+
-    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin-bottom:9px">Denetim</div>'+
+    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin-bottom:9px">Görünüm</div>'+
+    temaSecici()+
+    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin:18px 0 9px">Kişi</div>'+
+    kisiSecici()+
+    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin:18px 0 9px">Denetim</div>'+
     btn('🔍  Veri denetimi — eksik işlem var mı?','veriDenetimi()','background:var(--sky-bg);border:1px solid rgba(2,132,199,.25);color:var(--sky)')+
     '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin:18px 0 9px">Yedek Al</div>'+
     btn('⬇️  Dosya olarak indir','yedekAl()','background:var(--emerald-bg);border:1px solid rgba(5,150,105,.25);color:var(--emerald)')+
@@ -1352,7 +1404,7 @@ function renderMetrics(){
     color = color||'var(--sky)';
     return '<div style="background:var(--s1);border:1px solid var(--rim);border-radius:14px;padding:14px 16px;box-shadow:var(--sh1)">'+
       '<div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin-bottom:6px">'+label+'</div>'+
-      '<div style="font-size:20px;font-weight:800;font-family:DM Mono,monospace;color:'+color+'">'+value+'</div>'+
+      '<div style="font-size:20px;font-weight:800;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:'+color+'">'+value+'</div>'+
       (sub?'<div style="font-size:10px;color:var(--ink3);margin-top:3px">'+sub+'</div>':'')+'</div>';
   }
 
@@ -1382,7 +1434,7 @@ function renderMetrics(){
       : (!na ? '<div style="font-size:8px;color:var(--ink3);margin-top:5px">'+r.gun+' gün</div>' : '');
     return '<div style="flex:1;text-align:center;padding:14px 8px">'+
       '<div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin-bottom:8px">'+label+'</div>'+
-      '<div style="font-size:22px;font-weight:800;font-family:DM Mono,monospace;color:'+color+'">'+txt+'</div>'+
+      '<div style="font-size:22px;font-weight:800;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:'+color+'">'+txt+'</div>'+
       alt+
     '</div>';
   }
@@ -1533,10 +1585,31 @@ function ibkrImport(){
 var _d=new Date(); document.getElementById('todayDate').textContent=_d.getDate()+' '+['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'][_d.getMonth()]+' '+_d.getFullYear();
 // Chart.js CDN'den gelir; yuklenemezse (CDN kesintisi, ucak modu) uygulamanin
 // geri kalani calismaya devam etmeli — grafik olmadan da portfoy okunabilir.
-if (typeof Chart !== 'undefined') {
-  Chart.defaults.color='#64748B';
-  Chart.defaults.font.family="'DM Sans', sans-serif";
+// Grafik renkleri de temadan okunur; sabit yazilirsa koyu temada eksen
+// yazilari zeminle ayni tona duser ve gorunmez olur.
+function temaTokeni(ad, yedek){
+  try {
+    var v = getComputedStyle(document.documentElement).getPropertyValue(ad).trim();
+    return v || yedek;
+  } catch(e){ return yedek; }
 }
+function chartTemasiniUygula(){
+  if (typeof Chart === 'undefined') return;
+  Chart.defaults.color = temaTokeni('--label-2', '#64748B');
+  Chart.defaults.borderColor = temaTokeni('--separator', 'rgba(60,60,67,0.12)');
+  Chart.defaults.font.family = temaTokeni('--font-text', "'DM Sans', sans-serif");
+}
+chartTemasiniUygula();
+
+// Tema degisince grafikleri ve halka kenarligini yeniden ciz.
+window.onThemeChange = function(){
+  chartTemasiniUygula();
+  try {
+    if (typeof renderDist === 'function' && document.getElementById('screen-dist')) renderDist();
+    if (typeof renderPortfolio === 'function') renderPortfolio();
+  } catch(e){}
+};
+
 renderPortfolio();
 // Auto-refresh prices on load
 fetchAllPrices();
