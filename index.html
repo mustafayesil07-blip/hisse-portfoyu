@@ -151,65 +151,87 @@
      VERGİ SCREEN
 ═══════════════════════════════ -->
 <div class="screen" id="screen-vergi">
-  <div class="sh">
-    <div><div class="sh-t">Vergi</div><div class="sh-s" id="vergiSub">—</div></div>
-    <select id="vergiYil" onchange="renderVergi()" style="background:var(--s2);border:1px solid var(--rim);border-radius:9px;padding:6px 11px;color:var(--ink);font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;outline:none">
-      <option>2026</option><option>2025</option><option>Tümü</option>
-    </select>
-  </div>
-  <div style="padding:0 20px 4px">
-    <div style="display:flex;gap:3px;background:var(--fill);padding:3px;border-radius:12px">
-      <div id="vtab-eda" onclick="switchVergiTab('eda')" style="flex:1;text-align:center;padding:9px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;background:rgba(2,132,199,.15);color:var(--sky)">Eda</div>
-      <div id="vtab-mus" onclick="switchVergiTab('mustafa')" style="flex:1;text-align:center;padding:9px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;color:var(--ink3)">Mustafa</div>
-      <div id="vtab-ays" onclick="switchVergiTab('ayse')" style="flex:1;text-align:center;padding:9px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;color:var(--ink3)">Ayşe</div>
+
+  <!-- Ozet -->
+  <section class="pf-sec">
+    <div class="pf-sec-head">
+      <div class="pf-sec-t">Vergi</div>
+      <select id="vergiYil" class="tx-sort" style="flex:0 0 auto;width:auto" onchange="renderVergi()">
+        <option>2026</option><option>2025</option><option>Tümü</option>
+      </select>
     </div>
-  </div>
+    <div class="seg" id="vergiKisiSeg" style="margin-top:12px"></div>
 
-  <div class="vergi-hero">
-    <div style="font-size:14px;font-weight:700;color:rgba(255,255,255,.7)">📊 Yıl Sonu Vergi Özeti</div>
-    <div style="font-size:11px;color:rgba(255,255,255,.4);margin-top:4px;line-height:1.5">Satılan hisseler için gerçekleşen kazanç/zarar üzerinden hesaplanan vergi matrahı.</div>
-    <div class="vh-grid" id="vergiCards"></div>
-  </div>
+    <div class="pf-total num" id="vergiMatrah" style="margin-top:20px">—</div>
+    <div class="pf-total-lbl">Vergi matrahı · <span id="vergiSub">—</span></div>
 
-  <div style="padding:0 20px 8px;margin-top:4px">
-    <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3)">💱 Kur Yönetimi (USD/TRY)</div>
-  </div>
-  <div class="kur-box">
-    <div class="kur-add">
-      <div><label class="fi-lbl" style="margin-bottom:5px;display:block">Tarih</label><input type="date" id="kurTarih" class="fi"></div>
-      <div><label class="fi-lbl" style="margin-bottom:5px;display:block">Kur (₺)</label><input type="number" id="kurDeger" placeholder="38.4250" step="0.0001" class="fi"></div>
-      <button onclick="kurEkle()" style="background:var(--sky);border:none;border-radius:10px;padding:0 14px;height:42px;color:#fff;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:700;cursor:pointer;align-self:flex-end;white-space:nowrap">+ Ekle</button>
+    <div class="pf-grid" style="margin-top:20px">
+      <div class="pf-cell"><div class="pf-k">Gerçekleşen K/Z</div><div class="pf-v num" id="vergiPnl">—</div></div>
+      <div class="pf-cell"><div class="pf-k">Satış işlemi</div><div class="pf-v num" id="vergiSatisSayi">—</div></div>
+      <div class="pf-cell"><div class="pf-k">Endekslenen</div><div class="pf-v num" id="vergiEndeks">—</div></div>
+      <div class="pf-cell"><div class="pf-k">Elle girilen</div><div class="pf-v num" id="vergiManuel">—</div></div>
+    </div>
+    <div id="vergiUyari"></div>
+  </section>
+
+  <!-- Islem bazli tablo -->
+  <section class="pf-sec">
+    <div class="pf-sec-head">
+      <div class="pf-sec-t">İşlem bazlı matrah</div>
+      <div class="pf-sec-sub">yana kaydır →</div>
+    </div>
+    <div class="vtable">
+      <div class="vt-head">
+        <div>İşlem</div><div>Adet</div><div>Alış $</div><div>Satış $</div>
+        <div>Al.Kom</div><div>Sat.Kom</div><div>Alış kuru</div><div>Satış kuru</div><div>Matrah ₺</div>
+      </div>
+      <div id="vergiTablosu"></div>
+    </div>
+    <div class="vt-aciklama">
+      <div><span class="vt-rozet vt-ops">OPS</span> opsiyon ataması — maliyet strike fiyatı</div>
+      <div><span class="vt-rozet vt-lot-r">LOT</span> elle lot seçimi (FIFO değil)</div>
+      <div><span class="vt-rozet vt-ye">YE</span> Yİ-ÜFE endekslemesi uygulandı</div>
+      <div><span class="vt-rozet vt-man">M</span> matrah elle girildi</div>
+    </div>
+  </section>
+
+  <!-- Kur -->
+  <section class="pf-sec">
+    <div class="pf-sec-head">
+      <div class="pf-sec-t">USD/TRY kuru</div>
+      <div class="pf-sec-sub" id="kurSayi">—</div>
+    </div>
+    <div class="pf-sec-sub" style="margin-top:6px;line-height:1.5">
+      Her lot kendi alış tarihindeki TCMB döviz alış kuruyla çevrilir.
+    </div>
+    <div class="veri-giris">
+      <div><label class="fi-lbl" for="kurTarih">Tarih</label><input type="date" id="kurTarih" class="fi"></div>
+      <div><label class="fi-lbl" for="kurDeger">Kur (₺)</label><input type="number" id="kurDeger" placeholder="48,4250" step="0.0001" class="fi" inputmode="decimal"></div>
+      <button class="veri-ekle" onclick="kurEkle()">Ekle</button>
     </div>
     <div id="kurListesi" class="kur-list"></div>
-  </div>
+  </section>
 
-  <div style="padding:0 20px 8px;margin-top:4px">
-    <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3)">📈 YİÜFE Endeksi (Endeksleme)</div>
-  </div>
-  <div class="kur-box">
-    <div style="font-size:10px;color:var(--ink3);margin-bottom:10px;line-height:1.6">
-      <strong style="color:var(--amber)">GVK 81/3</strong> — Alım ayının bir önceki ayı ile satış ayının bir önceki ayı arasında YİÜFE artışı <strong style="color:var(--amber)">%10'u aşarsa</strong> alış maliyeti endekslenerek matrah düşürülür. Oran: satış öncesi ay ÷ alım öncesi ay.
+  <!-- YIUFE -->
+  <section class="pf-sec pf-sec-last">
+    <div class="pf-sec-head">
+      <div class="pf-sec-t">Yİ-ÜFE endeksi</div>
+      <div class="pf-sec-sub" id="yufeSayi">—</div>
     </div>
-    <div class="kur-add" style="grid-template-columns:1fr 1fr auto">
-      <div><label class="fi-lbl" style="margin-bottom:5px;display:block">Ay (YYYY-AA)</label><input type="month" id="yufeTarih" class="fi"></div>
-      <div><label class="fi-lbl" style="margin-bottom:5px;display:block">Endeks Değeri</label><input type="number" id="yufeValue" placeholder="örn: 3412.75" step="0.01" class="fi"></div>
-      <button onclick="yufeEkle()" style="background:var(--amber);border:none;border-radius:10px;padding:0 14px;height:42px;color:#000;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:700;cursor:pointer;align-self:flex-end;white-space:nowrap">+ Ekle</button>
+    <div class="pf-sec-sub" style="margin-top:6px;line-height:1.55">
+      <strong>GVK 81/3</strong> — alım ayının bir önceki ayı ile satış ayının bir önceki ayı
+      arasındaki artış <strong>%10'u aşarsa</strong> alış maliyeti endekslenir ve matrah düşer.
+    </div>
+    <div class="veri-giris">
+      <div><label class="fi-lbl" for="yufeTarih">Ay</label><input type="month" id="yufeTarih" class="fi"></div>
+      <div><label class="fi-lbl" for="yufeValue">Endeks</label><input type="number" id="yufeValue" placeholder="6076,82" step="0.01" class="fi" inputmode="decimal"></div>
+      <button class="veri-ekle" onclick="yufeEkle()">Ekle</button>
     </div>
     <div id="yufeListesi" class="kur-list"></div>
-  </div>
-
-  <div style="padding:0 20px 8px">
-    <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3)">📋 İşlem Bazlı Vergi Tablosu</div>
-  </div>
-  <div class="vtable"><div style="min-width:800px">
-    <div class="vt-head"><div>İşlem</div><div>Adet</div><div>Alış $</div><div>Satış $</div><div>Al.Kom</div><div>Sat.Kom</div><div>Alış Kuru</div><div>Satış Kuru</div><div>Matrah ₺ ✏️</div></div>
-    <div id="vergiTablosu"></div>
-  </div></div>
-
-  <div style="padding:14px 20px 24px;text-align:center">
-    <div style="font-size:10px;color:var(--ink3)">Sürüm <span id="appVer">—</span></div>
-    <div style="font-size:10px;color:var(--ink3);margin-top:4px">Yedek ve güncelleme için sağ üstteki ⋯ menüsü</div>
-  </div>
+    <div class="pf-sec-sub" style="margin-top:18px;text-align:center">
+      Sürüm <span id="appVer">—</span> · yedek için sağ üstteki ⋯
+    </div>
+  </section>
 </div>
 
 <!-- ═══════════════════════════════

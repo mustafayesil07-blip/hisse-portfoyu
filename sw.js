@@ -1,4 +1,4 @@
-const CACHE = 'portfoy-v19';
+const CACHE = 'portfoy-v20';
 
 // Scope-relative — GitHub Pages /hisse-portfoyu/ veya root'ta doğru çalışır.
 // Faz 1'de tek dosya bolundugu icin uçak modunda tüm parçalar gerekli.
