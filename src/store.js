@@ -45,6 +45,27 @@ var dayChange = {};
 try { var _dc=localStorage.getItem(LS_DAYCHANGE); if(_dc) dayChange=JSON.parse(_dc); } catch(e){}
 
 // Ticker notes
+// Gecmis gunluk kapanis fiyatlari: { TICKER: {'YYYY-MM-DD': kapanis} }
+// Performans grafigi icin. Bir kez cekilir, localStorage'da kalir; ucak
+// modunda da grafik calisir. Yedek dosyasina DAHIL EDILMEZ: hacimli ve
+// her an yeniden cekilebilir, kullanicinin kendi verisi degil.
+var LS_PRICEHIST = 'portfolio_pricehist_v1';
+var priceHist = {};
+var priceHistMeta = {};
+try { var _ph=localStorage.getItem(LS_PRICEHIST); if(_ph){ var _o=JSON.parse(_ph);
+  priceHist=_o.gun||{}; priceHistMeta=_o.meta||{}; } } catch(e){}
+function savePriceHist(){
+  try{ localStorage.setItem(LS_PRICEHIST, JSON.stringify({gun:priceHist, meta:priceHistMeta})); }
+  catch(e){ /* kota dolabilir; grafik olmadan da uygulama calisir */ }
+}
+
+// Sembol -> sirket adi. Fiyat guncellemesinde Yahoo'dan gelir ve saklanir;
+// cevrimdisiyken de pozisyon satirlarinda ad gorunsun diye.
+var LS_NAMES = 'portfolio_names_v1';
+var tickerNames = {};
+try { var _tn=localStorage.getItem(LS_NAMES); if(_tn) tickerNames=JSON.parse(_tn); } catch(e){}
+function saveNames(){ try{localStorage.setItem(LS_NAMES,JSON.stringify(tickerNames));}catch(e){} }
+
 var tickerNotes = {};
 try { var _n=localStorage.getItem(LS_NOTES); if(_n) tickerNotes=JSON.parse(_n); } catch(e){}
 

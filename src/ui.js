@@ -15,7 +15,8 @@ function go(name){
 }
 
 // ─── FAB ─────────────────────────────
-document.getElementById('fabBtn').onclick=function(){ openAddTrade(); };
+// Yuzen + dugmesi kaldirildi: Pozisyonlar basligindaki '+ Ekle' ayni isi
+// yapiyordu ve yuzen dugme ust kosedeki kisi rozetinin uzerine biniyordu.
 
 // ─── PORTFOLIO SCREEN ─────────────────
 
@@ -146,6 +147,8 @@ function fetchAllPrices() {
               postMarketChangePct:q.postMarketChangePct || null,
               marketState:        q.marketState         || 'CLOSED',
             };
+            // Sirket adini sakla: cevrimdisiyken de satirda gorunsun
+            if (q.name) tickerNames[t] = q.name;
           }
           updated++;
         }
@@ -154,6 +157,7 @@ function fetchAllPrices() {
       _fetchInProgress = false;
       savePrices();
       saveDayChange();
+      saveNames();
       renderPortfolio();
       if (curScreen === 'dist')    renderDist();
       if (curScreen === 'metrics') renderMetrics();
@@ -433,19 +437,33 @@ function deleteHolding(ticker){
 }
 
 function renderPortfolio(){
-  var holdings=computeHoldings();
+  // computeHoldings() kisileri birlestirir; kisi filtresi secilmisse
+  // yalnizca o kisinin islemleri uzerinden yeniden hesaplanir.
+  var holdings=computeHoldings(curOwnerFilter);
   var totalMV=holdings.reduce(function(s,h){return s+h.marketValue;},0);
   var totalCost=holdings.reduce(function(s,h){return s+h.costBasis;},0);
   var totalPnl=totalMV-totalCost;
   var totalPct=totalCost>0?totalPnl/totalCost*100:0;
 
+  var chip=document.getElementById('pfScopeChip');
+  if(chip) chip.textContent = curOwnerFilter==='eda' ? 'Eda'
+                            : curOwnerFilter==='mustafa' ? 'Mustafa' : 'Birleşik';
+
   var hv=document.getElementById('heroVal'); if(hv) hv.textContent=fmt$(totalMV);
+
+  // Toplam getiri satiri: tutar · yuzde · etiket
   var hp=document.getElementById('heroPnl');
   if(hp){
-    hp.textContent=(totalPnl>=0?'+':'')+fmt$(totalPnl)+' ('+fmtPct(totalPct)+')';
-    hp.className='badge '+(totalPnl>=0?'b-up':'b-dn');
+    var renk = totalPnl>=0 ? 'var(--accent-green)' : 'var(--accent-red)';
+    var ok   = totalPnl>=0 ? '↗' : '↘';
+    hp.innerHTML = '<span style="color:'+renk+'">'+ok+'</span>'+
+      '<span style="color:'+renk+'">'+(totalPnl>=0?'+':'')+fmt$(totalPnl)+'</span>'+
+      '<span style="color:var(--label-3)">·</span>'+
+      '<span style="color:'+renk+'">'+fmtPct(totalPct)+'</span>'+
+      '<span class="pf-return-lbl">Toplam getiri</span>';
   }
-  // Portfolio daily change
+
+  // Gunluk getiri
   var totalDayChangeDollar = holdings.reduce(function(s,h){
     var dc = dayChange[h.ticker];
     return s + (dc && dc.change ? dc.change * h.qty : 0);
@@ -456,52 +474,42 @@ function renderPortfolio(){
     return s + prev * h.qty;
   }, 0);
   var totalDayChangePct = prevTotalMV > 0 ? totalDayChangeDollar / prevTotalMV * 100 : 0;
-  var hs=document.getElementById('heroSub');
-  if(hs){
-    var hasDayData = Object.keys(dayChange).length > 0;
+  var hasDayData = Object.keys(dayChange).length > 0;
+
+  var hd=document.getElementById('heroDay');
+  if(hd){
     if(hasDayData && totalDayChangeDollar !== 0){
-      var dc$=fmt$(Math.abs(totalDayChangeDollar));
-      var dcSign=totalDayChangeDollar>=0?'+':'-';
-      var dcColor=totalDayChangeDollar>=0?'var(--emerald)':'var(--rose)';
-      // Check if any extended hours are active
-      var anyPre  = holdings.some(function(h){ var dc=dayChange[h.ticker]; return dc && dc.preMarketPrice  > 0 && (dc.marketState==='PRE'  || dc.marketState==='PREPRE'); });
-      var anyPost = holdings.some(function(h){ var dc=dayChange[h.ticker]; return dc && dc.postMarketPrice > 0 && (dc.marketState==='POST' || dc.marketState==='POSTPOST' || dc.marketState==='CLOSED'); });
-      var mktBadge = '';
-      if(anyPre)  mktBadge = ' &nbsp;<span style="font-size:10px;background:rgba(217,119,6,.15);color:var(--amber);padding:1px 6px;border-radius:5px;font-weight:700">PRE MKT</span>';
-      if(anyPost) mktBadge = ' &nbsp;<span style="font-size:10px;background:rgba(2,132,199,.12);color:var(--sky);padding:1px 6px;border-radius:5px;font-weight:700">POST MKT</span>';
-      hs.innerHTML='Unrealized P&L &nbsp;|&nbsp; Bugün: <span style="color:'+dcColor+';font-weight:700">'+dcSign+dc$+' ('+dcSign+Math.abs(totalDayChangePct).toFixed(2)+'%)</span>'+mktBadge;
+      var isart = totalDayChangeDollar>=0 ? '+' : '-';
+      // Kurus tek satira sigmiyor; gunluk degisimde zaten anlamsiz.
+      var gunlukTutar = '$'+Math.round(Math.abs(totalDayChangeDollar)).toLocaleString('en-US');
+      hd.textContent = isart+gunlukTutar+' ('+isart+'%'+Math.abs(totalDayChangePct).toFixed(2)+')';
+      hd.style.color = totalDayChangeDollar>=0 ? 'var(--accent-green)' : 'var(--accent-red)';
     } else {
-      hs.textContent='Unrealized P&L';
+      hd.textContent='—'; hd.style.color='var(--label-2)';
     }
   }
-  var hm=document.getElementById('heroMaliyet'); if(hm) hm.textContent=fmt$(totalCost).replace('$','');
-  var hk=document.getElementById('heroKazanc');
-  if(hk){hk.textContent=(totalPnl>=0?'+':'')+fmt$(totalPnl).replace('$','');hk.style.color=totalPnl>=0?'var(--emerald)':'var(--rose)';}
-  var hc=document.getElementById('heroCount'); if(hc) hc.textContent=holdings.length;
 
-  // Hero TWR — dis para akislariyla (yatirma/cekme) hesaplanan Modified Dietz.
-  // Hesaplanamayan donem icin uydurma sayi yerine '—' gosterilir; sebep
-  // title ozniteliginde yazar.
-  var _n=new Date();
-  var _twrs={
-    MTD: computeDietz(new Date(_n.getFullYear(),_n.getMonth(),1), curOwnerFilter),
-    YTD: computeDietz(new Date(_n.getFullYear(),0,1), curOwnerFilter),
-    '1Y': computeDietz(null, curOwnerFilter)
-  };
-  ['MTD','YTD','1Y'].forEach(function(k){
-    var el=document.getElementById('heroTWR_'+k);
-    if(!el) return;
-    var r=_twrs[k]||{deger:null,sebep:'Hesaplanamadı'};
-    if(r.deger===null){
-      el.textContent='—';
-      el.style.color='rgba(255,255,255,.4)';
-      el.title=r.sebep||'';
-      return;
-    }
-    el.textContent=(r.deger>=0?'+':'')+r.deger.toFixed(2)+'%';
-    el.style.color=r.deger>=0?'var(--emerald)':'var(--rose)';
-    el.title=r.gun+' gun · agirlikli sermaye '+fmt$(r.agirlikliSermaye);
-  });
+  // Seans disi islem varsa kisa bir not
+  var hs=document.getElementById('heroSub');
+  if(hs){
+    var anyPre  = holdings.some(function(h){ var dc=dayChange[h.ticker]; return dc && dc.preMarketPrice  > 0 && (dc.marketState==='PRE'  || dc.marketState==='PREPRE'); });
+    var anyPost = holdings.some(function(h){ var dc=dayChange[h.ticker]; return dc && dc.postMarketPrice > 0 && (dc.marketState==='POST' || dc.marketState==='POSTPOST'); });
+    hs.textContent = anyPre ? 'Açılış öncesi seans sürüyor'
+                   : anyPost ? 'Kapanış sonrası seans sürüyor' : '';
+  }
+
+  var hm=document.getElementById('heroMaliyet'); if(hm) hm.textContent=fmt$(totalCost);
+  var hc=document.getElementById('heroCount');   if(hc) hc.textContent=holdings.length;
+
+  // Yil basindan beri — gercek seri varsa oradan, yoksa '—'.
+  var hy=document.getElementById('heroYTD');
+  if(hy){
+    var ytd = perfYtdYuzde();
+    if(ytd===null){ hy.textContent='—'; hy.style.color='var(--label-2)'; hy.title='Geçmiş fiyat serisi yüklenmedi'; }
+    else { hy.textContent=fmtPct(ytd); hy.style.color = ytd>=0?'var(--accent-green)':'var(--accent-red)'; hy.title=''; }
+  }
+
+  perfCiz();
 
   // Sort by daily change % descending (best performers first)
   // Holdings with no dayChange data go to end, sorted by unrealizedPct
@@ -522,79 +530,75 @@ function renderPortfolio(){
     list.innerHTML='<div class="empty"><div class="empty-ico">📈</div>Henüz hisse yok.<br><br><small>+ Ekle butonuna bas, ilk hisseni gir.</small></div>';
     return;
   }
+  // Satir duzeni mockup'a gore sade: sembol + sirket adi, sagda deger + yuzde.
+  // Ayrinti (gunluk degisim, agirlik, not, covered call) dokununca acilan
+  // pozisyon sayfasinda; satirda gurultu yapmasin.
   list.innerHTML=holdings.map(function(h){
-    var c=tickerColor(h.ticker);
-    var cBg=c+'22';
-    var pnlColor=h.unrealizedPnl>=0?'var(--emerald)':'var(--rose)';
-    var weightPct=totalMV>0?h.marketValue/totalMV*100:0;
-    var sc=SECTOR_COLORS[h.sector]||SECTOR_COLORS['Diğer'];
-    var ccReminder = h.qty >= 100 ? '<div style="margin:0 16px 10px;background:rgba(124,58,237,0.10);border:1px solid rgba(124,58,237,0.25);border-radius:9px;padding:7px 12px;display:flex;align-items:center;gap:7px"><span style="font-size:13px">📣</span><span style="font-size:11px;color:#7C3AED;font-weight:600">'+Math.floor(h.qty/100)+' kontrat Covered Call yazılabilir</span></div>' : '';
-    var noteStr = tickerNotes[h.ticker] ? '<div style="margin:0 16px 10px;background:rgba(217,119,6,0.07);border:1px solid rgba(217,119,6,0.18);border-radius:9px;padding:7px 12px;display:flex;align-items:center;gap:7px"><span style="font-size:13px">📝</span><span style="font-size:11px;color:var(--amber);font-weight:500;flex:1;word-break:break-word">'+escHtml(tickerNotes[h.ticker])+'</span></div>' : '';
-    return '<div class="hcard" onclick="openHolding(\'' + h.ticker + '\')">'+
-      '<div class="hc-head">'+
-        '<div class="hc-color" style="background:'+c+'"></div>'+
-        '<div class="hc-icon" style="background:'+cBg+';color:'+c+'">'+h.ticker.slice(0,4)+'</div>'+
-        '<div class="hc-info">'+
-          '<div class="hc-ticker">'+h.ticker+'<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;margin-left:7px;background:'+sc.bg+';color:'+sc.color+'">'+h.sector+'</span></div>'+
-          '<div class="hc-name">'+fmtQty(h.qty)+' adet · Ort. maliyet '+fmt$(h.avgCost)+'</div>'+
-        '</div>'+
-        '<div class="hc-right">'+
-          '<div class="hc-val">'+fmt$(h.marketValue)+'</div>'+
-          '<div class="hc-pnl" style="color:'+pnlColor+'">'+(h.unrealizedPnl>=0?'+':'')+fmt$(h.unrealizedPnl)+' ('+fmtPct(h.unrealizedPct)+')</div>'+
-        '</div>'+
+    var pnlColor=h.unrealizedPnl>=0?'var(--accent-green)':'var(--accent-red)';
+    var altSatir = tickerAdi(h.ticker) || (fmtQty(h.qty)+' adet · '+h.sector);
+
+    // Seans disi fiyat varsa kucuk bir rozet; yoksa hic yer kaplamasin.
+    var dc = dayChange[h.ticker], rozet='';
+    if(dc){
+      var ms = dc.marketState || 'CLOSED';
+      if(dc.preMarketPrice > 0 && (ms==='PRE'||ms==='PREPRE'))
+        rozet = '<span class="hr-badge" style="background:var(--amber-bg);color:var(--amber)">PRE</span>';
+      else if(dc.postMarketPrice > 0 && (ms==='POST'||ms==='POSTPOST'))
+        rozet = '<span class="hr-badge" style="background:var(--sky-bg);color:var(--sky)">POST</span>';
+    }
+
+    return '<div class="hrow" onclick="openHolding(\''+escHtml(h.ticker)+'\')">'+
+      '<div class="hr-main">'+
+        '<div class="hr-tk">'+escHtml(h.ticker)+rozet+'</div>'+
+        '<div class="hr-nm">'+escHtml(altSatir)+'</div>'+
       '</div>'+
-      '<div class="hc-grid">'+
-        (function(){
-          var dc = dayChange[h.ticker];
-          // Regular day change
-          var dayStr = '—'; var dayColor = 'var(--ink2)';
-          if (dc && dc.changePct != null) {
-            var sign = dc.changePct >= 0 ? '+' : '-';
-            dayStr = sign + fmt$(Math.abs(dc.change||0)) + ' (' + sign + Math.abs(dc.changePct).toFixed(2) + '%)';
-            dayColor = dc.changePct >= 0 ? 'var(--emerald)' : 'var(--rose)';
-          }
-          // Extended hours
-          var extHtml = '';
-          if (dc) {
-            var ms = dc.marketState || 'CLOSED';
-            // Show pre-market: marketState=PRE veya preMarketPrice varsa
-            var showPre  = dc.preMarketPrice  && dc.preMarketPrice  > 0 && (ms === 'PRE'  || ms === 'PREPRE');
-            // Show post-market: marketState=POST/CLOSED veya postMarketPrice varsa
-            var showPost = dc.postMarketPrice && dc.postMarketPrice > 0 && (ms === 'POST' || ms === 'POSTPOST' || ms === 'CLOSED');
-            // Prefer pre over post if both exist (shouldn't happen but just in case)
-            if (showPre) {
-              var ep = dc.preMarketPrice; var ec = dc.preMarketChangePct || 0;
-              var esign = ec >= 0 ? '+' : '';
-              var ecol = ec >= 0 ? 'var(--emerald)' : 'var(--rose)';
-              extHtml = '<div style="display:inline-flex;align-items:center;gap:4px;margin-top:3px;background:rgba(217,119,6,.10);border:1px solid rgba(217,119,6,.2);border-radius:6px;padding:2px 6px">'
-                + '<span style="font-size:9px;font-weight:700;color:var(--amber)">PRE</span>'
-                + '<span style="font-size:10px;font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:'+ecol+'">$'+ep.toFixed(2)+' ('+esign+ec.toFixed(2)+'%)</span>'
-                + '</div>';
-            } else if (showPost) {
-              var ep = dc.postMarketPrice; var ec = dc.postMarketChangePct || 0;
-              var esign = ec >= 0 ? '+' : '';
-              var ecol = ec >= 0 ? 'var(--emerald)' : 'var(--rose)';
-              extHtml = '<div style="display:inline-flex;align-items:center;gap:4px;margin-top:3px;background:rgba(2,132,199,.08);border:1px solid rgba(2,132,199,.2);border-radius:6px;padding:2px 6px">'
-                + '<span style="font-size:9px;font-weight:700;color:var(--sky)">POST</span>'
-                + '<span style="font-size:10px;font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:'+ecol+'">$'+ep.toFixed(2)+' ('+esign+ec.toFixed(2)+'%)</span>'
-                + '</div>';
-            }
-          }
-          return '<div><div class="hc-m-lbl">Güncel Fiyat</div>'
-            + '<div class="hc-m-val" style="color:'+c+'">'+fmt$(h.currentPrice)+'</div>'
-            + extHtml
-            + '</div>'
-            + '<div><div class="hc-m-lbl">Bugün</div><div class="hc-m-val" style="color:'+dayColor+';font-size:11px">'+dayStr+'</div></div>'
-            + '<div><div class="hc-m-lbl">Portföy %</div><div class="hc-m-val">'+weightPct.toFixed(1)+'%</div></div>';
-        })()+
-      '</div>'+
-      ccReminder+
-      noteStr+
-      '<div class="hc-bar-wrap">'+
-        '<div class="hc-bar-lbl"><span>Portföyde ağırlık</span><span style="color:'+c+'">'+weightPct.toFixed(1)+'%</span></div>'+
-        '<div class="hc-bar"><div class="hc-bar-fill" style="width:'+Math.min(100,weightPct*3)+'%;background:'+c+'"></div></div>'+
+      '<div class="hr-right">'+
+        '<div class="hr-val num">'+fmt$(h.marketValue)+'</div>'+
+        '<div class="hr-pct num" style="color:'+pnlColor+'">'+fmtPct(h.unrealizedPct)+'</div>'+
       '</div>'+
     '</div>';
+  }).join('');
+
+  renderAlloc(holdings, totalMV);
+}
+
+// Sembolun sirket adi — fiyat guncellemesinde Yahoo'dan gelir, yoksa bos.
+function tickerAdi(tk){
+  try { return (tickerNames && tickerNames[tk]) ? String(tickerNames[tk]) : ''; }
+  catch(e){ return ''; }
+}
+
+// ─── DAGILIM SERIDI (portfoy ekraninin alti) ───
+// Sektor bazli yatay yigin. Mockup'taki seridin karsiligi.
+function renderAlloc(holdings, totalMV){
+  var bar=document.getElementById('allocBar'), leg=document.getElementById('allocLegend');
+  if(!bar || !leg) return;
+  if(!holdings.length || totalMV<=0){ bar.innerHTML=''; leg.innerHTML=''; return; }
+
+  var secMap={};
+  holdings.forEach(function(h){ secMap[h.sector]=(secMap[h.sector]||0)+h.marketValue; });
+  var sektorler=Object.keys(secMap)
+    .map(function(k){ return {ad:k, deger:secMap[k], pay:secMap[k]/totalMV*100}; })
+    .sort(function(a,b){ return b.deger-a.deger; });
+
+  // Cok ince dilimler okunmaz; %3'un altindakiler 'Diger'de toplanir.
+  var buyuk=sektorler.filter(function(x){ return x.pay>=3; });
+  var kucuk=sektorler.filter(function(x){ return x.pay<3; });
+  if(kucuk.length){
+    var toplam=kucuk.reduce(function(s,x){ return s+x.deger; },0);
+    buyuk.push({ad:'Diğer', deger:toplam, pay:toplam/totalMV*100, toplanan:kucuk.length});
+  }
+
+  bar.innerHTML=buyuk.map(function(x){
+    var sc=sektorStil(x.ad);
+    return '<div class="alloc-seg" style="flex:'+x.pay.toFixed(3)+';background:'+sc.color+'" '+
+      'title="'+escHtml(x.ad)+' · '+x.pay.toFixed(1)+'%"></div>';
+  }).join('');
+
+  leg.innerHTML=buyuk.map(function(x){
+    var sc=sektorStil(x.ad);
+    return '<span class="al-item"><span class="al-dot" style="background:'+sc.color+'"></span>'+
+      escHtml(x.ad)+' <span class="num" style="color:var(--label-3)">%'+x.pay.toFixed(1)+'</span></span>';
   }).join('');
 }
 
@@ -648,7 +652,7 @@ function renderDist(){
   var sg=document.getElementById('sectorGrid');
   if(sg) sg.innerHTML=sectors.map(function(s){
     var pct=totalMV>0?s.mv/totalMV*100:0;
-    var sc=SECTOR_COLORS[s.name]||SECTOR_COLORS['Diğer'];
+    var sc=sektorStil(s.name);
     return '<div class="sec-card">'+
       '<div class="sc-top">'+
         '<span class="sc-name">'+s.name+'</span>'+
@@ -948,7 +952,8 @@ function kisiSec(v){
 // VERİ YÖNETİMİ — Yedek al / Yedek yükle
 // ═══════════════════════════════════════
 var BACKUP_KEYS = [LS_TX, LS_KUR, LS_TAX, LS_PRICE, LS_NOTES, LS_DAYCHANGE,
-                   LS_SEED_VER, LS_VERGI_OVERRIDE, LS_YUFE, LS_CASH, LS_OWNER_FILTER];
+                   LS_SEED_VER, LS_VERGI_OVERRIDE, LS_YUFE, LS_CASH, LS_OWNER_FILTER,
+                   LS_NAMES];
 
 function buildBackup(){
   var data={};
@@ -1585,6 +1590,233 @@ function ibkrImport(){
 var _d=new Date(); document.getElementById('todayDate').textContent=_d.getDate()+' '+['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'][_d.getMonth()]+' '+_d.getFullYear();
 // Chart.js CDN'den gelir; yuklenemezse (CDN kesintisi, ucak modu) uygulamanin
 // geri kalani calismaya devam etmeli — grafik olmadan da portfoy okunabilir.
+// ═══════════════════════════════════════
+// PERFORMANS GRAFIGI (Faz 3)
+// ═══════════════════════════════════════
+// Seri hisse bazlidir: nakit ve opsiyon bu uygulamada tutulmaz.
+var PERF_DONEMLER = [
+  {k:'1H',  ad:'1H',   gun:7},
+  {k:'1A',  ad:'1A',   gun:30},
+  {k:'3A',  ad:'3A',   gun:91},
+  {k:'6A',  ad:'6A',   gun:182},
+  {k:'YTD', ad:'YTD',  gun:null},
+  {k:'1Y',  ad:'1Y',   gun:365},
+  {k:'ALL', ad:'Tümü', gun:null}
+];
+var LS_PERF_DONEM = 'portfolio_perf_range_v1';
+var perfDonem = 'YTD';
+try { var _pd=localStorage.getItem(LS_PERF_DONEM); if(_pd) perfDonem=_pd; } catch(e){}
+var perfChartInst = null;
+var _perfCekiliyor = false;
+
+// Secili donemin baslangic gunu.
+function perfBaslangic(){
+  var bugun = new Date(); bugun.setHours(0,0,0,0);
+  var d = PERF_DONEMLER.find(function(x){ return x.k===perfDonem; }) || PERF_DONEMLER[4];
+  if(d.k==='YTD') return new Date(bugun.getFullYear(),0,1).toISOString().slice(0,10);
+  if(d.k==='ALL'){
+    var ilk=null;
+    txData.forEach(function(tx){
+      if(curOwnerFilter && (tx.owner||'eda')!==curOwnerFilter) return;
+      if(ilk===null || tx.date<ilk) ilk=tx.date;
+    });
+    return ilk || new Date(bugun.getFullYear(),0,1).toISOString().slice(0,10);
+  }
+  var b=new Date(bugun); b.setDate(b.getDate()-d.gun);
+  return b.toISOString().slice(0,10);
+}
+
+// Onbellekte hangi semboller eksik?
+function perfEksikSemboller(){
+  return tumSemboller(curOwnerFilter).filter(function(tk){
+    var s=priceHist[tk];
+    return !s || !Object.keys(s).length;
+  });
+}
+
+function perfSeri(){
+  var bas = perfBaslangic();
+  var son = new Date(); son.setHours(0,0,0,0);
+  var gunler = isGunleri(bas, son.toISOString().slice(0,10));
+  if(!gunler.length) return null;
+  return buildPortfolioSeries(gunler, priceHist, curOwnerFilter);
+}
+
+// Yil basindan beri yuzde — gercek seriden. Seri yoksa null.
+function perfYtdYuzde(){
+  try{
+    if(!Object.keys(priceHist).length) return null;
+    var yil = new Date().getFullYear();
+    var gunler = isGunleri(yil+'-01-01', new Date().toISOString().slice(0,10));
+    if(gunler.length<2) return null;
+    var r = buildPortfolioSeries(gunler, priceHist, curOwnerFilter);
+    var dolu = r.seri.filter(function(x){ return x.v>0; });
+    if(dolu.length<2) return null;
+    var bas = dolu[0].v, son = dolu[dolu.length-1].v;
+    if(bas<=0) return null;
+    return (son-bas)/bas*100;
+  } catch(e){ return null; }
+}
+
+function perfDonemSec(k){
+  perfDonem = k;
+  try{ localStorage.setItem(LS_PERF_DONEM, k); }catch(e){}
+  perfCiz();
+}
+
+// Gecmis fiyatlari cek. Sembol basina bir istek; Vercel'de calisir,
+// GitHub Pages'te sunucusuz fonksiyon olmadigi icin calismaz.
+function perfGecmisiCek(){
+  if(_perfCekiliyor) return;
+  var eksik = perfEksikSemboller();
+  if(!eksik.length){ perfCiz(); return; }
+  _perfCekiliyor = true;
+  perfDurum('Geçmiş fiyatlar indiriliyor… (0/'+eksik.length+')');
+
+  var bitti=0, basarili=0, hatalar=[];
+  var sirada = eksik.slice();
+
+  function sonraki(){
+    if(!sirada.length){
+      _perfCekiliyor = false;
+      savePriceHist();
+      if(basarili) renderPortfolio();
+      else perfDurum('Geçmiş fiyat alınamadı' + (hatalar[0] ? ' — '+hatalar[0] : ''), true);
+      return;
+    }
+    var tk = sirada.shift();
+    fetch(PROXY_BASE+'/api/quote?symbol='+encodeURIComponent(tk)+'&history=1&range=2y&interval=1d')
+      .then(function(r){ return r.ok ? r.json() : r.json().then(function(j){ throw new Error(j.error||('HTTP '+r.status)); }); })
+      .then(function(j){
+        if(j && j.gun && Object.keys(j.gun).length){
+          priceHist[tk]=j.gun;
+          priceHistMeta[tk]={cekildi:new Date().toISOString(), gun:Object.keys(j.gun).length};
+          basarili++;
+        } else { hatalar.push(tk+': veri yok'); }
+      })
+      .catch(function(e){ hatalar.push(tk+': '+e.message); })
+      .then(function(){
+        bitti++;
+        perfDurum('Geçmiş fiyatlar indiriliyor… ('+bitti+'/'+eksik.length+')');
+        if(bitti % 5 === 0) savePriceHist();
+        sonraki();
+      });
+  }
+  sonraki();
+}
+
+function perfDurum(metin, hata){
+  var w=document.getElementById('perfSub');
+  if(w){ w.textContent=metin; w.style.color = hata ? 'var(--accent-red)' : 'var(--label-2)'; }
+}
+
+function perfRangesCiz(){
+  var w=document.getElementById('perfRanges');
+  if(!w) return;
+  w.innerHTML = PERF_DONEMLER.map(function(d){
+    return '<button class="pf-range" aria-pressed="'+(d.k===perfDonem?'true':'false')+'" '+
+      'onclick="perfDonemSec(\'' + d.k + '\')">'+escHtml(d.ad)+'</button>';
+  }).join('');
+  var lbl=document.getElementById('perfRangeLbl');
+  if(lbl){ var d=PERF_DONEMLER.find(function(x){return x.k===perfDonem;}); lbl.textContent = d?d.ad:''; }
+}
+
+function perfCiz(){
+  perfRangesCiz();
+  var wrap=document.querySelector('.pf-chart');
+  var cv=document.getElementById('perfChart');
+  if(!wrap || !cv) return;
+
+  if(perfChartInst){ perfChartInst.destroy(); perfChartInst=null; }
+
+  function bosMesaj(html){
+    cv.style.display='none';
+    var eski=wrap.querySelector('.pf-chart-bos');
+    if(eski) eski.remove();
+    var d=document.createElement('div');
+    d.className='pf-chart-bos';
+    d.innerHTML=html;
+    wrap.appendChild(d);
+  }
+  function tuvaliGoster(){
+    var eski=wrap.querySelector('.pf-chart-bos');
+    if(eski) eski.remove();
+    cv.style.display='';
+  }
+
+  if(!Object.keys(priceHist).length){
+    bosMesaj('Performans grafiği için geçmiş fiyatlar gerekiyor.<br>'+
+      '<button class="pf-link" onclick="perfGecmisiCek()" style="font-size:14px;margin-top:8px">Geçmiş fiyatları indir</button>');
+    perfDurum('Henüz indirilmedi');
+    return;
+  }
+  if(typeof Chart === 'undefined'){
+    bosMesaj('Grafik kütüphanesi yüklenemedi.<br>Portföyün geri kalanı çalışıyor.');
+    return;
+  }
+
+  var r = perfSeri();
+  if(!r || !r.seri.length){ bosMesaj('Bu dönem için veri yok.'); return; }
+  var dolu = r.seri.filter(function(x){ return x.v>0; });
+  if(dolu.length<2){ bosMesaj('Bu dönemde yeterli veri yok.'); return; }
+
+  tuvaliGoster();
+  var bas=dolu[0].v, son=dolu[dolu.length-1].v;
+  var artiMi = son>=bas;
+  var renk = artiMi ? temaTokeni('--accent-green','#30D158') : temaTokeni('--accent-red','#FF453A');
+
+  var ctx=cv.getContext('2d');
+  var dolgu=ctx.createLinearGradient(0,0,0,148);
+  dolgu.addColorStop(0, renk+'59');
+  dolgu.addColorStop(1, renk+'00');
+
+  perfChartInst=new Chart(ctx,{
+    type:'line',
+    data:{
+      labels:dolu.map(function(x){return x.d;}),
+      datasets:[{
+        data:dolu.map(function(x){return x.v;}),
+        borderColor:renk, borderWidth:2,
+        backgroundColor:dolgu, fill:true,
+        pointRadius:0, pointHoverRadius:4,
+        pointHoverBackgroundColor:renk,
+        tension:.18
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:'index', intersect:false},
+      plugins:{
+        legend:{display:false},
+        tooltip:{
+          displayColors:false,
+          callbacks:{
+            title:function(it){ return it[0].label; },
+            label:function(it){ return fmt$(it.parsed.y); }
+          }
+        }
+      },
+      scales:{
+        x:{display:false},
+        y:{display:false, grace:'6%'}
+      }
+    }
+  });
+
+  var degisim = bas>0 ? (son-bas)/bas*100 : 0;
+  var isaret = degisim>=0?'+':'';
+  var eksikNot = r.eksik.length ? ' · '+r.eksik.length+' sembolün fiyatı yok' : '';
+  perfDurum(isaret+fmt$(son-bas)+' · '+isaret+'%'+degisim.toFixed(2)+eksikNot);
+}
+
+// Kisi secimini sirayla degistirir (chip'e dokununca).
+function kisiDongu(){
+  var sira=[null,'eda','mustafa'];
+  var i=sira.indexOf(curOwnerFilter);
+  setOwnerFilter(sira[(i+1)%sira.length]);
+  renderPortfolio();
+}
+
 // Grafik renkleri de temadan okunur; sabit yazilirsa koyu temada eksen
 // yazilari zeminle ayni tona duser ve gorunmez olur.
 function temaTokeni(ad, yedek){

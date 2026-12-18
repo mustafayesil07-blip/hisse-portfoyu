@@ -537,3 +537,113 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 
 .empty{text-align:center;padding:44px 20px;color:var(--ink3);font-size:14px}
 .empty-ico{font-size:32px;margin-bottom:12px;opacity:.4}
+
+/* ══════════════════════════════════════
+   FAZ 3 — PORTFOY EKRANI
+   Kart yok: ince ayraclarla ayrilmis duz bolumler. Dikkat toplam
+   degerde toplansin diye baslik kucuk, rakam buyuk.
+   ══════════════════════════════════════ */
+.pf-sec{
+  padding:22px 20px;
+  border-bottom:1px solid var(--separator);
+}
+.pf-sec-last{border-bottom:none}
+
+.pf-eyebrow{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  font-size:13px;font-weight:700;letter-spacing:.8px;
+  color:var(--label-1);text-transform:uppercase;
+  margin-bottom:10px;
+}
+.pf-chip{
+  border:none;cursor:pointer;
+  font-family:inherit;font-size:11px;font-weight:600;letter-spacing:0;
+  text-transform:none;
+  padding:5px 11px;border-radius:var(--r-pill);
+  background:var(--emerald-bg);color:var(--emerald);
+}
+.pf-chip:active{opacity:.6}
+
+.pf-total{
+  font-family:var(--font-display);
+  font-size:38px;line-height:1.05;font-weight:700;letter-spacing:-1px;
+  color:var(--label-1);
+  font-variant-numeric:tabular-nums;
+}
+.pf-total-lbl{font-size:14px;color:var(--label-2);margin-top:8px}
+.pf-return{
+  display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;
+  margin-top:16px;font-size:17px;font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+.pf-return .pf-return-lbl{font-size:14px;font-weight:400;color:var(--label-2)}
+.pf-note{font-size:12px;color:var(--label-3);margin-top:8px;line-height:1.45}
+
+.pf-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px}
+.pf-k{font-size:13px;color:var(--label-2);margin-bottom:5px}
+.pf-v{font-size:19px;font-weight:600;color:var(--label-1);font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+
+.pf-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.pf-sec-t{font-family:var(--font-display);font-size:20px;font-weight:700;letter-spacing:-.4px;color:var(--label-1)}
+.pf-sec-sub{font-size:13px;color:var(--label-2)}
+.pf-link{
+  border:none;background:none;cursor:pointer;font-family:inherit;
+  font-size:15px;font-weight:500;color:var(--accent-blue);padding:4px 0;
+}
+.pf-link:active{opacity:.5}
+
+.pf-chart{position:relative;height:148px;margin:16px 0 4px}
+.pf-chart canvas{width:100%!important;height:148px!important}
+.pf-chart-bos{
+  display:flex;align-items:center;justify-content:center;height:100%;
+  text-align:center;font-size:12px;line-height:1.5;color:var(--label-3);padding:0 10px;
+}
+
+/* Donem secici — dokunma hedefi 44px'e yakin tutuldu */
+.pf-ranges{display:flex;justify-content:space-between;gap:2px;margin-top:8px}
+.pf-range{
+  flex:1;border:none;background:none;cursor:pointer;
+  font-family:inherit;font-size:13px;font-weight:500;
+  color:var(--label-2);padding:10px 2px;border-radius:var(--r-sm);
+  font-variant-numeric:tabular-nums;
+}
+.pf-range[aria-pressed="true"]{color:var(--accent-green);font-weight:700}
+.pf-range:disabled{opacity:.35;cursor:default}
+
+/* Dagilim seridi */
+.alloc-bar{
+  display:flex;gap:3px;height:12px;margin-top:16px;
+}
+.alloc-seg{height:100%;border-radius:var(--r-pill);min-width:4px}
+.alloc-legend{
+  display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:14px;
+  font-size:13px;color:var(--label-2);
+}
+.alloc-legend .al-item{display:flex;align-items:center;gap:6px}
+.alloc-legend .al-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+
+/* Pozisyon satiri — kart degil, ayracli liste */
+.hlist{display:block;padding:0;margin-top:6px}
+.hrow{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:14px 0;cursor:pointer;
+  border-bottom:1px solid var(--separator);
+}
+.hrow:last-child{border-bottom:none}
+.hrow:active{opacity:.55}
+.hr-main{min-width:0}
+.hr-tk{
+  display:flex;align-items:center;gap:7px;
+  font-size:19px;font-weight:700;letter-spacing:-.4px;color:var(--label-1);
+}
+.hr-nm{
+  font-size:14px;color:var(--label-2);margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48vw;
+}
+.hr-badge{
+  font-size:9px;font-weight:700;letter-spacing:.4px;
+  padding:2px 6px;border-radius:5px;
+}
+.hr-right{text-align:right;flex:0 0 auto}
+.hr-val{font-size:19px;font-weight:700;letter-spacing:-.4px;color:var(--label-1);font-variant-numeric:tabular-nums}
+.hr-pct{font-size:14px;font-weight:500;margin-top:2px;font-variant-numeric:tabular-nums}
