@@ -831,15 +831,19 @@ function renderTx(filter){
 }
 
 // ─── VERGİ ────────────────────────────
+// Vergi ekranı yalnızca sunum katmanıdır. Tüm hesap (FIFO, lot seçimi,
+// GVK 81/3 endeksleme, elle matrah) src/calc.js -> computeVergiRows içindedir.
 var curVergiOwner = 'eda';
-function switchVergiTab(owner){
+function vergiKisiSec(owner){
   curVergiOwner = owner;
-  var tabs = {eda:['vtab-eda','rgba(2,132,199,.15)','var(--sky)'],mustafa:['vtab-mus','rgba(124,58,237,.15)','var(--violet)'],ayse:['vtab-ays','rgba(13,148,136,.15)','var(--mint)']};
-  Object.keys(tabs).forEach(function(o){
-    var el=document.getElementById(tabs[o][0]);
-    if(el){ el.style.background=owner===o?tabs[o][1]:'transparent'; el.style.color=owner===o?tabs[o][2]:'var(--ink3)'; }
-  });
   renderVergi();
+}
+function vergiKisiSegCiz(){
+  var el=document.getElementById('vergiKisiSeg'); if(!el) return;
+  el.innerHTML=[{v:'eda',l:'Eda'},{v:'mustafa',l:'Mustafa'}].map(function(o){
+    return '<button onclick="vergiKisiSec(\''+o.v+'\')" aria-pressed="'+
+      (curVergiOwner===o.v?'true':'false')+'">'+o.l+'</button>';
+  }).join('');
 }
 
 function renderVergi(){
@@ -856,20 +860,35 @@ function renderVergi(){
     return eff!==null?s+eff:s;
   },0);
   var manualCount=rows.filter(function(r){return vergiOverride[r.sell.id]!==undefined;}).length;
+  var endeksCount=rows.filter(function(r){return vergiOverride[r.sell.id]===undefined&&r.yufeApplied;}).length;
   var missingKur=rows.filter(function(r){return (r.sellKur===0||r.sellKur===null)||r.missingBuyKur;}).length;
 
-  var sub=document.getElementById('vergiSub');
-  if(sub) sub.textContent=sells.length+' satış işlemi · '+yil;
+  vergiKisiSegCiz();
 
-  var vc=document.getElementById('vergiCards');
-  if(vc) vc.innerHTML=[
-    {l:'Toplam Matrah (TRY)',v:fmtTRY(totalMatrah),c:totalMatrah>=0?'var(--emerald)':'var(--rose)'},
-    {l:'Toplam P&L (USD)',v:(totalPnlUSD>=0?'+':'')+fmt$(totalPnlUSD),c:totalPnlUSD>=0?'var(--emerald)':'var(--rose)'},
-    {l:'Eksik Kur',v:missingKur,c:missingKur>0?'var(--amber)':'var(--emerald)'},
-    {l:'Manuel Matrah',v:manualCount,c:manualCount>0?'var(--amber)':'var(--ink3)'},
-  ].map(function(x){
-    return '<div class="vh-card"><div class="vh-lbl">'+x.l+'</div><div class="vh-val" style="color:'+x.c+'">'+x.v+'</div></div>';
-  }).join('');
+  var hm=document.getElementById('vergiMatrah');
+  if(hm){
+    hm.textContent=fmtTRY(totalMatrah);
+    hm.style.color='var(--label-1)';
+  }
+  var sub=document.getElementById('vergiSub');
+  if(sub) sub.textContent=(yil==='Tümü'?'tüm yıllar':yil)+' · '+(curVergiOwner==='eda'?'Eda':'Mustafa')+
+    (totalMatrah<0?' · zarar, vergi doğmuyor':'');
+
+  function yaz(id, metin, renk){
+    var el=document.getElementById(id); if(!el) return;
+    el.textContent=metin;
+    el.style.color=renk||'var(--label-1)';
+  }
+  yaz('vergiPnl',(totalPnlUSD>=0?'+':'')+fmt$(totalPnlUSD),totalPnlUSD>=0?'var(--emerald)':'var(--rose)');
+  yaz('vergiSatisSayi',String(sells.length));
+  yaz('vergiEndeks',String(endeksCount),endeksCount>0?'var(--mint)':'var(--label-3)');
+  yaz('vergiManuel',String(manualCount),manualCount>0?'var(--amber)':'var(--label-3)');
+
+  var uy=document.getElementById('vergiUyari');
+  if(uy) uy.innerHTML=missingKur>0
+    ?'<div class="vergi-uyari">'+missingKur+' işlemde kur eksik — matrah bu satırlarda hesaplanamıyor. '+
+      'Aşağıdan kuru girebilir ya da matrahı elle yazabilirsin.</div>'
+    :'';
 
   var _av=document.getElementById("appVer");
   if(_av) _av.textContent=window.APP_VERSION||"?";
@@ -881,57 +900,51 @@ function renderVergi(){
   // Vergi tablosu
   var vt=document.getElementById('vergiTablosu');
   if(vt) vt.innerHTML=rows.map(function(r){
-    var s=r.sell; var c=tickerColor(s.ticker);
+    var s=r.sell;
     var hasOvr=vergiOverride[s.id]!==undefined;
     var effMatrah=hasOvr?vergiOverride[s.id]:r.matrahTRY;
-    var mc=effMatrah===null?'var(--ink3)':effMatrah>=0?'var(--emerald)':'var(--rose)';
+    var mc=effMatrah===null?'var(--label-3)':effMatrah>=0?'var(--emerald)':'var(--rose)';
     var mt=effMatrah===null?'—':fmtTRY(effMatrah);
     var pnlColor=r.pnlUSD>=0?'var(--emerald)':'var(--rose)';
-    var totalKom=(r.buyKomisyon||0)+s.komisyon;
     // Hesaplanan değer (tooltip için)
     var calcTxt=r.matrahTRY!==null?fmtTRY(r.matrahTRY):'—';
-    // Manuel badge
-    var manBadge=hasOvr?'<span style="font-size:8px;background:rgba(217,119,6,.18);color:var(--amber);border-radius:3px;padding:0 3px;margin-left:2px;vertical-align:middle" title="Manuel girildi">M</span>':'';
-    // Edit butonu (kalem)
-    var editBtn='<button onclick="vergiOvrEdit('+s.id+')" style="background:none;border:none;cursor:pointer;font-size:10px;padding:0 2px;opacity:.45;vertical-align:middle" title="Manuel matrah gir (endeksleme)">✏️</button>';
-    // Clear butonu (sadece override varsa)
-    var clearBtn=hasOvr?'<button onclick="vergiOvrClear('+s.id+')" style="background:none;border:none;cursor:pointer;font-size:13px;line-height:1;padding:0 1px;color:var(--ink3);vertical-align:middle" title="Hesaplananı kullan ('+calcTxt+')">×</button>':'';
-    // YİÜFE rozeti (endeksleme uygulandıysa)
+    var manBadge=hasOvr?'<span class="vt-rozet vt-man" title="Matrah elle girildi">M</span>':'';
+    var editBtn='<button class="vt-dugme" onclick="vergiOvrEdit('+s.id+')" title="Matrahı elle gir (endeksleme)">✏️</button>';
+    var clearBtn=hasOvr?'<button class="vt-dugme" onclick="vergiOvrClear('+s.id+')" title="Hesaplananı kullan ('+calcTxt+')">×</button>':'';
     var yufeBadge=(!hasOvr&&r.yufeApplied&&r.yufeAvgRatio)
-      ?'<span style="font-size:8px;background:rgba(13,148,136,.15);color:var(--mint);border-radius:3px;padding:0 3px;margin-left:2px;vertical-align:middle" title="YİÜFE endeksleme uygulandı (×'+r.yufeAvgRatio.toFixed(4)+')">YE×'+r.yufeAvgRatio.toFixed(3)+'</span>'
+      ?'<span class="vt-rozet vt-ye" title="Yİ-ÜFE endeksleme uygulandı (×'+r.yufeAvgRatio.toFixed(4)+')">YE ×'+r.yufeAvgRatio.toFixed(3)+'</span>'
       :'';
-    // Matrah hücresi içeriği
     var matrahInner=r.missingBuyKur&&!hasOvr
-      ?'<span style="color:var(--amber)" title="Bazı alış günleri kur eksik — manuel girerek düzeltebilirsin">⚠ '+mt+'</span>'+editBtn
+      ?'<span style="color:var(--amber)" title="Bazı alış günleri kur eksik — elle girerek düzeltebilirsin">⚠ '+mt+'</span>'+editBtn
       :mt+yufeBadge+manBadge+editBtn+clearBtn;
-    // Elle lot seçimi rozeti (FIFO yerine broker'da lot seçilmişse)
     // Opsiyon atamasi rozeti: maliyet/hasilat strike kabul edilir, prim OptionFlow'da vergilenir
     var opsBadge=(r.atamaLot||r.atamaSatis)
-      ?'<span style="font-size:8px;background:rgba(2,132,199,.18);color:var(--sky);border-radius:3px;padding:0 3px;margin-left:4px;vertical-align:middle" title="Opsiyon atamasından gelen lot — maliyet/hasılat strike fiyatı kabul edildi; opsiyon primi OptionFlow tarafında vergilendirilir">OPS</span>'
+      ?'<span class="vt-rozet vt-ops" title="Opsiyon atamasından gelen lot — maliyet/hasılat strike fiyatı kabul edildi; opsiyon primi OptionFlow tarafında vergilendirilir">OPS</span>'
       :'';
+    // Elle lot seçimi rozeti (FIFO yerine broker'da lot seçilmişse)
     var lotBadge=r.lotSecimi
-      ?'<span style="font-size:8px;background:rgba(124,58,237,.18);color:var(--violet);border-radius:3px;padding:0 3px;margin-left:4px;vertical-align:middle" title="Satışta elle lot seçimi yapıldı (FIFO değil)">LOT</span>'
+      ?'<span class="vt-rozet vt-lot-r" title="Satışta elle lot seçimi yapıldı (FIFO değil)">LOT</span>'
       :'';
     // Alış tarih aralığı (tüketilen lotlar)
     var bd=r.buyDates||[];
     var bdTxt=bd.length===0?'—':(bd.length===1?bd[0]:bd[0]+' … '+bd[bd.length-1]);
     var bdTitle=bd.length>1?' title="Tüketilen '+bd.length+' lot: '+bd.join(', ')+'"':'';
     return '<div class="vt-row">'+
-      '<div style="min-width:0">'+
-        '<div style="font-size:12px;font-weight:700;color:'+c+'">'+s.ticker+lotBadge+opsBadge+'</div>'+
-        '<div style="font-size:9px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"'+bdTitle+'>'+bdTxt+'</div>'+
-        '<div style="font-size:9px;color:var(--ink2)">→ '+s.date+'</div>'+
+      '<div>'+
+        '<div class="vt-sembol">'+s.ticker+lotBadge+opsBadge+'</div>'+
+        '<div class="vt-lot"'+bdTitle+'>'+bdTxt+'</div>'+
+        '<div class="vt-satis">→ '+s.date+'</div>'+
       '</div>'+
       '<div class="vm">'+fmtQty(s.qty)+'</div>'+
-      '<div class="vm" style="color:var(--ink2)">'+fmt$(r.buyUSD||0)+'</div>'+
+      '<div class="vm" style="color:var(--label-2)">'+fmt$(r.buyUSD||0)+'</div>'+
       '<div class="vm" style="color:'+pnlColor+'">'+fmt$(r.sellUSD||0)+'</div>'+
-      '<div class="vm" style="font-size:10px;color:var(--ink3)">'+fmt$(r.buyKomisyon||0)+'</div>'+
-      '<div class="vm" style="font-size:10px;color:var(--ink3)">'+fmt$(s.komisyon||0)+'</div>'+
-      '<div class="vm" style="color:var(--amber)">'+((r.buyRate>0)?r.buyRate.toFixed(4):'—')+'</div>'+
-      '<div class="vm" style="color:var(--amber)">'+((r.sellKur>0)?r.sellKur.toFixed(4):'—')+'</div>'+
-      '<div class="vm" style="font-weight:700;color:'+mc+'">'+matrahInner+'</div>'+
+      '<div class="vm" style="font-size:11px;color:var(--label-3)">'+fmt$(r.buyKomisyon||0)+'</div>'+
+      '<div class="vm" style="font-size:11px;color:var(--label-3)">'+fmt$(s.komisyon||0)+'</div>'+
+      '<div class="vm" style="color:var(--label-2)">'+((r.buyRate>0)?r.buyRate.toFixed(4):'—')+'</div>'+
+      '<div class="vm" style="color:var(--label-2)">'+((r.sellKur>0)?r.sellKur.toFixed(4):'—')+'</div>'+
+      '<div class="vm" style="font-weight:600;color:'+mc+'">'+matrahInner+'</div>'+
     '</div>';
-  }).join('')||'<div class="empty" style="padding:16px">Bu yılda satış işlemi yok</div>';
+  }).join('')||'<div class="empty" style="padding:24px 16px">Bu yılda satış işlemi yok</div>';
 }
 
 // ── YİÜFE endeksleme yardımcıları ────────────────────────────────────
@@ -959,19 +972,17 @@ function yufeSil(key){
   renderVergi();
 }
 function renderYufeListesi(){
-  var el=document.getElementById('yufeListesi'); if(!el) return;
+  var el=document.getElementById('yufeListesi');
   var keys=Object.keys(yufeData).sort().reverse();
-  if(!keys.length){
-    el.innerHTML='<div style="color:var(--ink3);font-size:12px;text-align:center;padding:8px">Henüz endeks girilmedi</div>';
-    return;
-  }
+  var sayi=document.getElementById('yufeSayi');
+  if(sayi) sayi.textContent=keys.length?keys.length+' ay kayıtlı':'kayıt yok';
+  if(!el) return;
+  if(!keys.length){el.innerHTML='<div class="kur-bos">Henüz endeks girilmedi</div>';return;}
   el.innerHTML=keys.slice(0,24).map(function(k){
     return '<div class="kur-row">'+
       '<span class="kd">'+k+'</span>'+
-      '<div style="display:flex;align-items:center;gap:9px">'+
-        '<span class="kr" style="color:var(--amber)">'+parseFloat(yufeData[k]).toFixed(2)+'</span>'+
-        '<span class="kdel" onclick="yufeSil(this.dataset.k)" data-k="'+k+'">Sil</span>'+
-      '</div>'+
+      '<span class="kr" style="color:var(--mint)">'+parseFloat(yufeData[k]).toFixed(2)+'</span>'+
+      '<button class="kdel" onclick="yufeSil(this.dataset.k)" data-k="'+k+'">Sil</button>'+
     '</div>';
   }).join('');
 }
@@ -1308,16 +1319,17 @@ function forceUpdate(){
 }
 
 function renderKurListesi(){
-  var el=document.getElementById('kurListesi'); if(!el) return;
+  var el=document.getElementById('kurListesi');
   var keys=Object.keys(kurData).sort().reverse();
-  if(!keys.length){el.innerHTML='<div style="color:var(--ink3);font-size:12px;text-align:center;padding:8px">Henüz kur girilmedi</div>';return;}
+  var sayi=document.getElementById('kurSayi');
+  if(sayi) sayi.textContent=keys.length?keys.length+' gün kayıtlı':'kayıt yok';
+  if(!el) return;
+  if(!keys.length){el.innerHTML='<div class="kur-bos">Henüz kur girilmedi</div>';return;}
   el.innerHTML=keys.slice(0,30).map(function(d){
     return '<div class="kur-row">'+
       '<span class="kd">'+d+'</span>'+
-      '<div style="display:flex;align-items:center;gap:9px">'+
-        '<span class="kr">'+parseFloat(kurData[d]).toFixed(4)+' ₺</span>'+
-        '<span class="kdel" onclick="kurSil(this.dataset.d)" data-d="'+d+'">Sil</span>'+
-      '</div>'+
+      '<span class="kr">'+parseFloat(kurData[d]).toFixed(4)+' ₺</span>'+
+      '<button class="kdel" onclick="kurSil(this.dataset.d)" data-d="'+d+'">Sil</button>'+
     '</div>';
   }).join('');
 }
