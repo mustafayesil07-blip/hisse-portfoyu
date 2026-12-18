@@ -43,6 +43,33 @@ function setBtnState(btn, html, color, disabled) {
   btn.style.opacity = disabled ? '0.65' : '1';
 }
 
+// Fiyat cekme durumu artik ust barda degil, ayarlar sayfasinda gorunur.
+// Sayfa acik degilse sessizce gecilir; durum yine de localStorage'a yazilir.
+function fiyatDurum(metin, renk, mesgul){
+  var b = document.getElementById('fiyatBtn');
+  if (b){
+    b.textContent = metin;
+    b.disabled = !!mesgul;
+    b.style.opacity = mesgul ? '.6' : '1';
+    if (renk) b.style.background = renk;
+  }
+  var d = document.getElementById('fiyatNot');
+  if (d && !mesgul) d.textContent = fiyatZamanMetni();
+  var h = document.getElementById('heroSub');
+  if (h && h.classList.contains('pf-note-tik') && mesgul) h.textContent = 'Fiyatlar güncelleniyor…';
+}
+// 'Son guncelleme' satirinin metni
+function fiyatZamanMetni(){
+  if (!priceUpdatedAt) return 'Fiyatlar henüz güncellenmedi';
+  var d = new Date(priceUpdatedAt);
+  if (isNaN(d.getTime())) return 'Son güncelleme bilinmiyor';
+  var bugun = new Date();
+  var ayniGun = d.toDateString() === bugun.toDateString();
+  var saat = d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+  if (ayniGun) return 'Bugün ' + saat + ' itibarıyla güncel';
+  return d.toLocaleDateString('tr-TR',{day:'numeric',month:'long'}) + ' ' + saat + ' itibarıyla güncel';
+}
+
 // Fetch a single quote from the proxy
 function fetchQuote(symbol) {
   var url = PROXY_BASE + '/api/quote?symbol=' + encodeURIComponent(symbol);
@@ -120,8 +147,7 @@ function fetchAllPrices() {
   var holdings = computeHoldings();
   if (!holdings.length) return;
   var tickers = holdings.map(function(h) { return h.ticker; });
-  var btn = document.getElementById('refreshBtn');
-  setBtnState(btn, '⟳ Güncelleniyor...', '#D97706', true);
+  fiyatDurum('Güncelleniyor…', null, true);
   _fetchInProgress = true;
 
   fetchAllQuotes(tickers)
@@ -158,29 +184,26 @@ function fetchAllPrices() {
       savePrices();
       saveDayChange();
       saveNames();
+      _lastPriceUpdate = new Date();
+      if (updated > 0) savePriceUpdatedAt(_lastPriceUpdate.toISOString());
       renderPortfolio();
       if (curScreen === 'dist')    renderDist();
       if (curScreen === 'metrics') renderMetrics();
-      _lastPriceUpdate = new Date();
-
-      if (!btn) return;
       var total = tickers.length;
       if (updated === 0) {
-        setBtnState(btn, '✗ Fiyat alınamadı', '#E11D48', false);
+        fiyatDurum('Fiyat alınamadı', 'var(--rose)', false);
       } else if (updated < total) {
-        setBtnState(btn, '⚠ ' + updated + '/' + total + ' Güncellendi', '#D97706', false);
+        fiyatDurum(updated + '/' + total + ' güncellendi', 'var(--amber)', false);
       } else {
-        setBtnState(btn, '✓ ' + updated + '/' + total + ' Güncellendi', '#059669', false);
+        fiyatDurum(total + ' fiyat güncellendi', 'var(--emerald)', false);
       }
-      setTimeout(function() { setBtnState(btn, 'Fiyat Güncelle', '#059669', false); }, 5000);
+      setTimeout(function() { fiyatDurum('Fiyatları güncelle', 'var(--accent-blue)', false); }, 4000);
     })
     .catch(function(err) {
       _fetchInProgress = false;
       console.error('[portfolio] fetchAllPrices error:', err);
-      if (btn) {
-        setBtnState(btn, '✗ Proxy hatası', '#E11D48', false);
-        setTimeout(function() { setBtnState(btn, 'Fiyat Güncelle', '#059669', false); }, 5000);
-      }
+      fiyatDurum('Bağlantı hatası', 'var(--rose)', false);
+      setTimeout(function() { fiyatDurum('Fiyatları güncelle', 'var(--accent-blue)', false); }, 4000);
     });
 }
 
@@ -494,8 +517,19 @@ function renderPortfolio(){
   if(hs){
     var anyPre  = holdings.some(function(h){ var dc=dayChange[h.ticker]; return dc && dc.preMarketPrice  > 0 && (dc.marketState==='PRE'  || dc.marketState==='PREPRE'); });
     var anyPost = holdings.some(function(h){ var dc=dayChange[h.ticker]; return dc && dc.postMarketPrice > 0 && (dc.marketState==='POST' || dc.marketState==='POSTPOST'); });
-    hs.textContent = anyPre ? 'Açılış öncesi seans sürüyor'
-                   : anyPost ? 'Kapanış sonrası seans sürüyor' : '';
+    var seansNotu = anyPre ? 'Açılış öncesi seans sürüyor'
+                  : anyPost ? 'Kapanış sonrası seans sürüyor' : '';
+    if (seansNotu){
+      hs.textContent = seansNotu;
+      hs.onclick = null;
+      hs.classList.remove('pf-note-tik');
+    } else {
+      // Fiyat guncelleme ust bardan ayarlara tasindi; tazelik burada
+      // gorunur kalsin ve tek dokunusla yenilenebilsin.
+      hs.innerHTML = escHtml(fiyatZamanMetni()) + ' · <span class="pf-note-link">güncelle</span>';
+      hs.onclick = function(){ fetchAllPrices(); };
+      hs.classList.add('pf-note-tik');
+    }
   }
 
   var hm=document.getElementById('heroMaliyet'); if(hm) hm.textContent=fmt$(totalCost);
@@ -1049,7 +1083,7 @@ function temaSecici(){
 }
 function temaSec(v){
   if (typeof setTheme === 'function') setTheme(v);
-  openVeriMenu(); // acik olan sayfayi tazele ki secim yeni yerinde gorunsun
+  ayarlarTazele(); // secim yeni yerinde gorunsun
 }
 
 function kisiSecici(){
@@ -1063,7 +1097,7 @@ function kisiSec(v){
   setOwnerFilter(v || null);
   renderPortfolio();
   if (typeof renderMetrics === 'function' && document.getElementById('screen-metrics')) renderMetrics();
-  openVeriMenu();
+  ayarlarTazele();
 }
 
 // ═══════════════════════════════════════
@@ -1252,51 +1286,88 @@ function prevTxGeriYukle(){
   location.replace(location.pathname+'?r='+Date.now());
 }
 
-function openVeriMenu(){
+// Ayarlar / veri yonetimi sayfasi. Ust bardaki ⋯ dugmesinden acilir:
+// fiyat guncelleme, gorunum, kisi secimi, denetim, yedek ve uygulama islemleri
+// tek yerde toplanir; ana gezinme uc sekmede sade kalir.
+function openAyarlar(){
   var b=buildBackup(), c=b.counts;
-  var ov=document.createElement('div'); ov.className='overlay';
-  ov.onclick=function(e){ if(e.target===ov) document.body.removeChild(ov); };
-  function stat(l,v){
-    return '<div style="text-align:center;padding:10px 6px;background:var(--s2);border-radius:12px">'+
-      '<div style="font-size:17px;font-weight:800;color:var(--ink)">'+v+'</div>'+
-      '<div style="font-size:9px;color:var(--ink3);text-transform:uppercase;letter-spacing:.4px;margin-top:3px">'+l+'</div></div>';
+  var ov=document.createElement('div'); ov.className='overlay'; ov.id='ayarKatman';
+  ov.onclick=function(e){ if(e.target===ov) kapatAyarlar(); };
+
+  function grup(baslik, icerik){
+    return '<div class="ayar-grup"><div class="ayar-baslik">'+baslik+'</div>'+icerik+'</div>';
   }
-  function btn(txt,fn,style){
-    return '<button onclick="'+fn+'" style="width:100%;border-radius:12px;padding:13px;font-family:\'DM Sans\',sans-serif;font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px;'+style+'">'+txt+'</button>';
+  function ist(l,v){
+    return '<div class="ayar-ist"><div class="ayar-ist-v num">'+v+'</div><div class="ayar-ist-l">'+l+'</div></div>';
   }
-  ov.innerHTML='<div class="sheet">'+
+  function btn(txt, fn, sinif){
+    return '<button class="ayar-btn'+(sinif?' '+sinif:'')+'" onclick="'+fn+'">'+txt+'</button>';
+  }
+
+  var onceki=(function(){
+    var p=prevTxInfo(); if(!p) return '';
+    return grup('Önceki veriler',
+      '<div class="ayar-not">Son güncellemede üzerine yazılan '+p.count+' işlem saklandı ('+p.tarih+'). '+
+      'Eksik bulduğun kayıtlar varsa buradan geri alabilirsin.</div>'+
+      btn('Önceki '+p.count+' işlemi geri yükle','prevTxGeriYukle()','uyari'));
+  })();
+
+  ov.innerHTML='<div class="sheet" role="dialog" aria-label="Ayarlar">'+
     '<div class="sheet-handle"></div>'+
-    '<div class="sheet-title">Veri Yönetimi</div>'+
-    '<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;margin:14px 0 18px">'+
-      stat('İşlem',c.islem)+stat('Para',c.paraHareketi)+stat('Kur',c.kur)+stat('YİÜFE',c.yufe)+
-    '</div>'+
-    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin-bottom:9px">Görünüm</div>'+
-    temaSecici()+
-    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin:18px 0 9px">Kişi</div>'+
-    kisiSecici()+
-    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin:18px 0 9px">Denetim</div>'+
-    btn('🔍  Veri denetimi — eksik işlem var mı?','veriDenetimi()','background:var(--sky-bg);border:1px solid rgba(2,132,199,.25);color:var(--sky)')+
-    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin:18px 0 9px">Yedek Al</div>'+
-    btn('⬇️  Dosya olarak indir','yedekAl()','background:var(--emerald-bg);border:1px solid rgba(5,150,105,.25);color:var(--emerald)')+
-    btn('📋  Panoya kopyala','yedekPanoyaKopyala()','background:var(--s2);border:1px solid var(--rim);color:var(--ink2)')+
-    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin:18px 0 9px">Yedek Yükle</div>'+
-    '<label style="display:block;width:100%;text-align:center;border-radius:12px;padding:13px;font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px;background:var(--sky-bg);border:1px solid rgba(2,132,199,.25);color:var(--sky)">⬆️  Dosyadan yükle'+
-      '<input type="file" accept="application/json,.json" onchange="yedekYukleDosya(this)" style="display:none">'+
-    '</label>'+
-    btn('📝  Metinden yükle','yedekYukleMetin()','background:var(--s2);border:1px solid var(--rim);color:var(--ink2)')+
-    (function(){
-      var p=prevTxInfo(); if(!p) return '';
-      return '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin:18px 0 9px">Önceki Veriler</div>'+
-        '<div style="font-size:11px;color:var(--ink3);margin-bottom:8px;line-height:1.5">Son güncellemede üzerine yazılan '+p.count+' işlem saklandı ('+p.tarih+'). Eksik bulduğun kayıtlar varsa buradan geri alabilirsin.</div>'+
-        btn('↩️  Önceki '+p.count+' işlemi geri yükle','prevTxGeriYukle()','background:var(--amber-bg);border:1px solid rgba(217,119,6,.25);color:var(--amber)');
-    })()+
-    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);margin:18px 0 9px">Uygulama</div>'+
-    '<div style="font-size:11px;color:var(--ink3);text-align:center;margin-bottom:10px">Sürüm '+(window.APP_VERSION||'?')+'</div>'+
-    btn('🔄  Güncellemeyi zorla','forceUpdate()','background:var(--s2);border:1px solid var(--rim);color:var(--ink2)')+
-    btn('🗑️  Tüm verileri sıfırla','resetAll()','background:var(--rose-bg);border:1px solid rgba(225,29,72,.25);color:var(--rose)')+
-    '<button class="btn-ghost" onclick="this.closest(\'.overlay\').remove()">Kapat</button>'+
+    '<div class="sheet-title">Ayarlar</div>'+
+
+    grup('Fiyatlar',
+      '<button class="ayar-btn birincil" id="fiyatBtn" onclick="fetchAllPrices()">Fiyatları güncelle</button>'+
+      '<div class="ayar-not orta" id="fiyatNot">'+fiyatZamanMetni()+'</div>')+
+
+    grup('Görünüm', temaSecici())+
+    grup('Kişi',
+      kisiSecici()+
+      '<div class="ayar-not">Portföy ve işlemler ekranlarında hangi hesabın görüneceğini belirler. '+
+      'Vergi ekranı kişiyi kendi içinde seçer.</div>')+
+
+    grup('Veri',
+      '<div class="ayar-ist-sira">'+
+        ist('İşlem',c.islem)+ist('Para',c.paraHareketi)+ist('Kur',c.kur)+ist('Yİ-ÜFE',c.yufe)+
+      '</div>'+
+      btn('Veri denetimi — eksik işlem var mı?','veriDenetimi()'))+
+
+    grup('Yedek al',
+      btn('Dosya olarak indir','yedekAl()','birincil')+
+      btn('Panoya kopyala','yedekPanoyaKopyala()'))+
+
+    grup('Yedek yükle',
+      '<label class="ayar-btn">Dosyadan yükle'+
+        '<input type="file" accept="application/json,.json" onchange="yedekYukleDosya(this)" hidden>'+
+      '</label>'+
+      btn('Metinden yükle','yedekYukleMetin()'))+
+
+    onceki+
+
+    grup('Uygulama',
+      '<div class="ayar-not orta">Sürüm '+(window.APP_VERSION||'?')+'</div>'+
+      btn('Güncellemeyi zorla','forceUpdate()')+
+      btn('Tüm verileri sıfırla','resetAll()','yikici'))+
+
+    '<button class="btn-ghost" onclick="kapatAyarlar()">Kapat</button>'+
   '</div>';
   document.body.appendChild(ov);
+}
+function kapatAyarlar(){
+  var ov=document.getElementById('ayarKatman');
+  if(ov&&ov.parentNode) ov.parentNode.removeChild(ov);
+}
+// Secim degisince sayfayi yeniden ciz, kaydirma konumunu koru.
+// (Eskiden ustune ikinci bir katman aciliyordu.)
+function ayarlarTazele(){
+  var ov=document.getElementById('ayarKatman');
+  if(!ov) return;
+  var sh=ov.querySelector('.sheet');
+  var y=sh?sh.scrollTop:0;
+  kapatAyarlar();
+  openAyarlar();
+  var yeni=document.querySelector('#ayarKatman .sheet');
+  if(yeni) yeni.scrollTop=y;
 }
 
 // ── Guncellemeyi zorla: SW kaydini ve tum cache'leri sil, yeniden yukle ──
@@ -1495,22 +1566,36 @@ function islemSonrasiTazele(){
 }
 
 // ─── RESET ───────────────────────────
+// Butun uygulama anahtarlari. "Tum verileri sifirla" bunlarin hepsini siler;
+// eskiden yalnizca bir kismi silinip para hareketleri, Yi-UFE ve vergi
+// girdileri geride kaliyordu.
+var TUM_LS_ANAHTARLAR = [LS_TX, LS_KUR, LS_TAX, LS_PRICE, LS_NOTES, LS_DAYCHANGE,
+  LS_SEED_VER, LS_TX_PREV, LS_VERGI_OVERRIDE, LS_PRICEHIST, LS_NAMES,
+  LS_PRICEAT, LS_YUFE, LS_CASH, LS_OWNER_FILTER];
+
 function resetAll(){
+  kapatAyarlar();
+  var b=buildBackup(), c=b.counts;
   var m=document.createElement('div');
   m.className='overlay';
   var sh=document.createElement('div');
   sh.className='sheet';
-  sh.style.textAlign='center';
   sh.innerHTML='<div class="sheet-handle"></div>'+
-    '<div style="font-size:32px;margin-bottom:12px">&#9888;&#65039;</div>'+
-    '<div class="sheet-title" style="text-align:center">Tum verileri sil?</div>'+
-    '<div style="font-size:13px;color:var(--ink2);margin-bottom:24px;line-height:1.6">Tum islemler, kurlar ve portfoy verisi kalici olarak silinecek.</div>';
+    '<div class="sheet-title">Tüm verileri sil?</div>'+
+    '<div class="ayar-not">'+c.islem+' işlem, '+c.paraHareketi+' para hareketi, '+
+      c.kur+' kur ve '+c.yufe+' Yİ-ÜFE kaydı kalıcı olarak silinecek. '+
+      'Bu işlem geri alınamaz — önce yedek almanı öneririm.</div>';
+  var btnYedek=document.createElement('button');
+  btnYedek.className='ayar-btn birincil';
+  btnYedek.textContent='Önce yedek al';
+  btnYedek.onclick=function(){ yedekAl(); };
   var btnOk=document.createElement('button');
-  btnOk.className='btn-sell';
-  btnOk.textContent='Evet, Sil';
+  btnOk.className='ayar-btn yikici';
+  btnOk.textContent='Evet, hepsini sil';
   var btnCancel=document.createElement('button');
   btnCancel.className='btn-ghost';
-  btnCancel.textContent='Iptal';
+  btnCancel.textContent='Vazgeç';
+  sh.appendChild(btnYedek);
   sh.appendChild(btnOk);
   sh.appendChild(btnCancel);
   m.appendChild(sh);
@@ -1518,12 +1603,11 @@ function resetAll(){
   btnCancel.onclick=function(){m.remove();};
   m.onclick=function(e){if(e.target===m)m.remove();};
   btnOk.onclick=function(){
-    localStorage.removeItem(LS_TX);
-    localStorage.removeItem(LS_KUR);
-    localStorage.removeItem(LS_TAX);
-    localStorage.removeItem(LS_PRICE);
-    localStorage.removeItem(LS_NOTES);
+    TUM_LS_ANAHTARLAR.forEach(function(k){ try{localStorage.removeItem(k);}catch(e){} });
     txData=[]; kurData={}; taxExtra={}; prices={}; tickerNotes={};
+    dayChange={}; vergiOverride={}; yufeData={}; cashData=[]; tickerNames={};
+    priceHist={}; priceHistMeta={}; priceUpdatedAt=null;
+    setOwnerFilter(null);
     m.remove();
     renderPortfolio();
   };
