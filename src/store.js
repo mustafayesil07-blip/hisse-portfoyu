@@ -201,8 +201,9 @@ var SEKTOR_HARITA = {
   SERV:'Robotik',
   // Enerji ve altyapi
   VRT:'Veri Merkezi Altyapı', DGXX:'Veri Merkezi Altyapı', ETN:'Elektrikli Ekipman',
-  // MOD ('Modexus Solutions') ne is yaptigi dogrulanamadigi icin burada yok:
-  // mevcut etiketi ('Sanayi') korunur.
+  MOD:'Termal Yönetim',          // Modexus (eski Modine): veri merkezi sogutma + HVAC
+  PBK:'Yenilenebilir Enerji',    // gunes enerjisi (kullanici bilgisi)
+  SRXH:'Holding ve Yatırım',     // SRx Global: yapay zeka destekli yatirim platformu
   AMPX:'Batarya ve Depolama', EOSE:'Batarya ve Depolama', TE:'Yenilenebilir Enerji',
   CEG:'Elektrik Üretimi', VST:'Elektrik Üretimi', CCJ:'Uranyum ve Nükleer',
   NEXA:'Madencilik',
@@ -223,7 +224,7 @@ var SEKTOR_RENKLERI = {
   'Yapay Zeka':'#5E5CE6', 'Yazılım':'#7D7AFF', 'Kuantum Bilişim':'#AF52DE',
   'Sosyal Medya':'#FF375F', 'E-Ticaret':'#BF5AF2',
   'Uzay ve Havacılık':'#32ADE6', 'Savunma ve Dron':'#6E7B8B', 'Robotik':'#00C7BE',
-  'Veri Merkezi Altyapı':'#FF9F0A', 'Elektrikli Ekipman':'#C9A227',
+  'Veri Merkezi Altyapı':'#FF9F0A', 'Elektrikli Ekipman':'#C9A227', 'Termal Yönetim':'#A2845E', 'Holding ve Yatırım':'#8E8E93',
   'Batarya ve Depolama':'#FF6B35', 'Yenilenebilir Enerji':'#30D158',
   'Elektrik Üretimi':'#E0A100', 'Uranyum ve Nükleer':'#8DB600', 'Madencilik':'#8D6E63',
   'Elektrikli Araç':'#FF453A', 'Otomotiv Parçaları':'#D9534F',
@@ -237,6 +238,10 @@ var SEKTOR_LISTESI = Object.keys(SEKTOR_RENKLERI).concat(
 // Baska hicbir alan (adet, fiyat, tarih, sahip...) degismez. Kullanici
 // sonradan elle degistirirse bir daha ezilmez (bayrak).
 var LS_SEKTOR_MIGR = 'portfolio_sector_migr_v1';
+// Surum 1: ilk harita. Surum 2: MOD, PBK, SRXH eklendi. Eski surumde olan
+// cihazlarda yalniz yeni eklenen semboller guncellenir (elle duzenlemeler ezilmez).
+var SEKTOR_MIGR_SURUM = '2';
+var SEKTOR_V2_YENI = ['MOD','PBK','SRXH'];
 
 (function tohumuUygula(){
   var uygulanan = {};
@@ -288,15 +293,17 @@ var LS_SEKTOR_MIGR = 'portfolio_sector_migr_v1';
     localStorage.setItem(LS_SEED_VER, CURRENT_SEED_VER);
   } catch(e){}
 
-  // Sektor gocu (bir kez).
-  var sektorDegisti = 0, migrYapildi = false;
-  try { migrYapildi = localStorage.getItem(LS_SEKTOR_MIGR) === '1'; } catch(e){}
-  if (!migrYapildi) {
+  // Sektor gocu (surum basina bir kez).
+  var sektorDegisti = 0, migrSurum = null;
+  try { migrSurum = localStorage.getItem(LS_SEKTOR_MIGR); } catch(e){}
+  if (migrSurum !== SEKTOR_MIGR_SURUM) {
     txData.forEach(function(tx){
+      var tk = String(tx.ticker||'').toUpperCase();
+      if (migrSurum === '1' && SEKTOR_V2_YENI.indexOf(tk) === -1) return;
       var yeni = sektorGuncelle(tx.ticker, tx.sector);
       if (yeni !== tx.sector) { tx.sector = yeni; sektorDegisti++; }
     });
-    try { localStorage.setItem(LS_SEKTOR_MIGR, '1'); } catch(e){}
+    try { localStorage.setItem(LS_SEKTOR_MIGR, SEKTOR_MIGR_SURUM); } catch(e){}
   }
 
   if (eklendi || sektorDegisti) saveTx();
