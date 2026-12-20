@@ -177,6 +177,67 @@ function txImza(tx){
           tx.date, Number(tx.qty), Number(tx.price)].join('|');
 }
 
+// ═══════════════════════════════════════
+// SEKTORLER
+// ═══════════════════════════════════════
+// Sembol → sektor. Eski etiketler ("Teknoloji" her seye, "Havacilik" dronlara)
+// cok kabaydi. Adlandirma GICS'e yakin ama portfoyun gercek temalarini
+// ayirir. Bilinmeyen / belirsiz semboller (PBK, SRXH, ETF'ler) mevcut
+// etiketini korur; yalniz buradaki semboller degistirilir.
+var SEKTOR_HARITA = {
+  // Yari iletken ve donanim
+  CRDO:'Yarı İletken', ALMU:'Yarı İletken', AMBA:'Yarı İletken', INTC:'Yarı İletken',
+  MRVL:'Yarı İletken', MU:'Yarı İletken', MXL:'Yarı İletken', NVDA:'Yarı İletken',
+  TSM:'Yarı İletken', SMH:'Yarı İletken',
+  LITE:'Optik ve Ağ', LPTH:'Optik ve Ağ', POET:'Optik ve Ağ',
+  VPG:'Elektronik Bileşen',
+  // Yazilim ve yapay zeka
+  ANT:'Yapay Zeka', SOUN:'Yapay Zeka', PATH:'Yazılım', IONQ:'Kuantum Bilişim',
+  META:'Sosyal Medya', SHOP:'E-Ticaret',
+  // Uzay, savunma, robotik
+  LUNR:'Uzay ve Havacılık', RKLB:'Uzay ve Havacılık', SPCX:'Uzay ve Havacılık',
+  ASTS:'Uzay ve Havacılık', FLY:'Uzay ve Havacılık',
+  ONDS:'Savunma ve Dron', AIRO:'Savunma ve Dron', DPRO:'Savunma ve Dron', RCAT:'Savunma ve Dron',
+  SERV:'Robotik',
+  // Enerji ve altyapi
+  VRT:'Veri Merkezi Altyapı', DGXX:'Veri Merkezi Altyapı', ETN:'Elektrikli Ekipman',
+  // MOD ('Modexus Solutions') ne is yaptigi dogrulanamadigi icin burada yok:
+  // mevcut etiketi ('Sanayi') korunur.
+  AMPX:'Batarya ve Depolama', EOSE:'Batarya ve Depolama', TE:'Yenilenebilir Enerji',
+  CEG:'Elektrik Üretimi', VST:'Elektrik Üretimi', CCJ:'Uranyum ve Nükleer',
+  NEXA:'Madencilik',
+  // Otomotiv
+  TSLA:'Elektrikli Araç', THRM:'Otomotiv Parçaları',
+  // Saglik
+  LLY:'İlaç ve Biyoteknoloji', RXRX:'İlaç ve Biyoteknoloji', RZLT:'İlaç ve Biyoteknoloji',
+  HIMS:'Dijital Sağlık',
+  // Finans
+  SOFI:'Fintech', SEZL:'Fintech'
+};
+function sektorGuncelle(ticker, mevcut){
+  return SEKTOR_HARITA[String(ticker||'').toUpperCase()] || mevcut;
+}
+// Secim listelerinin ve grafik renklerinin tek kaynagi.
+var SEKTOR_RENKLERI = {
+  'Yarı İletken':'#0A84FF', 'Optik ve Ağ':'#64D2FF', 'Elektronik Bileşen':'#5AC8FA',
+  'Yapay Zeka':'#5E5CE6', 'Yazılım':'#7D7AFF', 'Kuantum Bilişim':'#AF52DE',
+  'Sosyal Medya':'#FF375F', 'E-Ticaret':'#BF5AF2',
+  'Uzay ve Havacılık':'#32ADE6', 'Savunma ve Dron':'#6E7B8B', 'Robotik':'#00C7BE',
+  'Veri Merkezi Altyapı':'#FF9F0A', 'Elektrikli Ekipman':'#C9A227',
+  'Batarya ve Depolama':'#FF6B35', 'Yenilenebilir Enerji':'#30D158',
+  'Elektrik Üretimi':'#E0A100', 'Uranyum ve Nükleer':'#8DB600', 'Madencilik':'#8D6E63',
+  'Elektrikli Araç':'#FF453A', 'Otomotiv Parçaları':'#D9534F',
+  'İlaç ve Biyoteknoloji':'#34C759', 'Dijital Sağlık':'#4DB6AC',
+  'Fintech':'#FFD60A'
+};
+var SEKTOR_LISTESI = Object.keys(SEKTOR_RENKLERI).concat(
+  ['Hisse ETF','Tahvil ETF','Kripto ETF','Gayrimenkul ETF','Enerji','Sağlık','Finans','Sanayi','Diğer']);
+
+// Tek seferlik: mevcut kayitlarin yalniz "sector" alani yeni adlara cekilir.
+// Baska hicbir alan (adet, fiyat, tarih, sahip...) degismez. Kullanici
+// sonradan elle degistirirse bir daha ezilmez (bayrak).
+var LS_SEKTOR_MIGR = 'portfolio_sector_migr_v1';
+
 (function tohumuUygula(){
   var uygulanan = {};
   var kayitliVar = false;
@@ -213,6 +274,7 @@ function txImza(tx){
     if (uygulanan[k] || varId[k] || varImza[txImza(tx)]) return;
     var kopya = JSON.parse(JSON.stringify(tx));
     if (!kopya.owner) kopya.owner = 'eda';
+    kopya.sector = sektorGuncelle(kopya.ticker, kopya.sector);
     txData.push(kopya);
     varId[k] = 1; varImza[txImza(kopya)] = 1;
     eklendi++;
@@ -226,7 +288,18 @@ function txImza(tx){
     localStorage.setItem(LS_SEED_VER, CURRENT_SEED_VER);
   } catch(e){}
 
-  if (eklendi) saveTx();
+  // Sektor gocu (bir kez).
+  var sektorDegisti = 0, migrYapildi = false;
+  try { migrYapildi = localStorage.getItem(LS_SEKTOR_MIGR) === '1'; } catch(e){}
+  if (!migrYapildi) {
+    txData.forEach(function(tx){
+      var yeni = sektorGuncelle(tx.ticker, tx.sector);
+      if (yeni !== tx.sector) { tx.sector = yeni; sektorDegisti++; }
+    });
+    try { localStorage.setItem(LS_SEKTOR_MIGR, '1'); } catch(e){}
+  }
+
+  if (eklendi || sektorDegisti) saveTx();
 
   // Fiyatlar yalnizca bos olanlar icin doldurulur; guncel fiyatin uzerine
   // asla yazilmaz.

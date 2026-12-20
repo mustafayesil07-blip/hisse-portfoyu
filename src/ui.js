@@ -211,7 +211,8 @@ function openHolding(ticker){
   var holdings = computeHoldings();
   var h = holdings.find(function(x){ return x.ticker === ticker; });
   if(!h) return;
-  var sectors = ['Teknoloji','E-Ticaret','Sosyal Medya','Finans','Fintech','Sanayi','Enerji','Havacilik','Tahvil ETF','Diger'];
+  var sectors = SEKTOR_LISTESI.slice();
+  if(h.sector && sectors.indexOf(h.sector)===-1) sectors.push(h.sector);
   var c = tickerColor(ticker);
 
   var m = document.createElement('div');
@@ -1475,7 +1476,7 @@ function openAddTrade(duzenlenen){
   var m=document.createElement('div'); m.className='overlay';
   // Portfoyde kullanilan sektorler listeye eklenir; duzenlerken mevcut
   // sektor listede yoksa secim sessizce baska bir sektore kayardi.
-  var sectors=['Teknoloji','E-Ticaret','Sosyal Medya','Finans','Sağlık','Enerji','Diğer'];
+  var sectors=SEKTOR_LISTESI.slice();
   txData.forEach(function(t){ if(t.sector && sectors.indexOf(t.sector)===-1) sectors.push(t.sector); });
   if(duzenlenen && duzenlenen.sector && sectors.indexOf(duzenlenen.sector)===-1) sectors.push(duzenlenen.sector);
   sectors.sort(function(a,b){ return a.localeCompare(b,'tr'); });

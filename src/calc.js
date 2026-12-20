@@ -23,6 +23,7 @@ var _SEKTOR_RENK = {
   hisseetf:'#00C7BE', tahviletf:'#7D8491', kriptoetf:'#F7931A',
   gayrimenkuletf:'#4DB6AC', diger:'#8E8E93'
 };
+Object.keys(SEKTOR_RENKLERI).forEach(function(ad){ _SEKTOR_RENK[sektorAnahtar(ad)] = SEKTOR_RENKLERI[ad]; });
 function sektorRengi(ad){
   var k = sektorAnahtar(ad);
   if(_SEKTOR_RENK[k]) return _SEKTOR_RENK[k];
