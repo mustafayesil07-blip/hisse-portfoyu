@@ -533,10 +533,24 @@ test('sektor gocu yalniz sector alanini degistirir, bir kez calisir, elle duzenl
   assert.equal(c2.txData.find(t => t.id === 'a').sector, 'Hisse ETF');
 });
 
+test('surum 1 cihazda yalniz yeni semboller (MOD/PBK/SRXH) guncellenir, elle duzenleme ezilmez', () => {
+  const eski = [
+    { id:'a', ticker:'IONQ', sector:'Benim Sektorum', side:'buy', qty:5, price:10, komisyon:1, date:'2026-02-02', owner:'eda' },
+    { id:'b', ticker:'MOD',  sector:'Sanayi', side:'buy', qty:5, price:10, komisyon:1, date:'2026-02-02', owner:'eda' },
+    { id:'c', ticker:'PBK',  sector:'Enerji', side:'buy', qty:5, price:10, komisyon:1, date:'2026-02-02', owner:'eda' },
+  ];
+  const c = loadApp({ storage:{ portfolio_seed_ver:'20261212-stmt', portfolio_cash_v1:'[]', portfolio_sector_migr_v1:'1',
+    portfolio_tx_v1: JSON.stringify(eski) }}).ctx;
+  const g = id => c.txData.find(t => t.id === id).sector;
+  assert.equal(g('a'), 'Benim Sektorum');
+  assert.equal(g('b'), 'Termal Yönetim');
+  assert.equal(g('c'), 'Yenilenebilir Enerji');
+});
+
 test('acik pozisyonlarin hepsi haritada ve listede', () => {
   const c = loadApp().ctx;
   for (const h of c.computeHoldings(null)) {
-    assert.ok(c.SEKTOR_HARITA[h.ticker] || h.ticker === 'MOD', h.ticker + ' haritada yok');
+    assert.ok(c.SEKTOR_HARITA[h.ticker], h.ticker + ' haritada yok');
     assert.ok(c.SEKTOR_LISTESI.includes(h.sector), h.sector + ' listede yok');
   }
 });
