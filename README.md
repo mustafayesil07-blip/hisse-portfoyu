@@ -56,10 +56,16 @@ donmuş kabul edilir — sunum değişiklikleri ona dokunmaz.
 - **Elle matrah girişi**: hesaplanan değerin yerine elle bir tutar yazılabilir
   (`M` rozeti). Hesaplanan değer ipucunda durur, tek dokunuşla geri alınır.
 
-Getiri hesabı **Modified Dietz**'tir ve hisse kolu üzerinden yürür
-(`computeTradeDietz`): uygulama nakit bakiyesi tutmadığı için hesap düzeyinde
-para akışlarıyla birleştirilmez. Dönem başı değeri geçmiş kapanış serisinden
-gelir; seri yoksa yüzde üretilmez, `—` yazılır.
+Getiri hesabı hisse kolu üzerinden yürür; uygulama nakit bakiyesi tutmadığı
+için hesap düzeyinde para akışlarıyla birleştirilmez. Başlıkta ve grafikte
+**zincirlenmiş zaman ağırlıklı getiri (TWR)** vardır (`computePerformans`):
+günlük getiriler, alım/satımlar sermaye girişi/çıkışı sayılarak çarpılır.
+Grafik kümülatif TWR'yi çizer, etiket onun son noktasıdır. Ortalama sermayeye
+göre getiri (Modified Dietz, `computeTradeDietz`) yalnızca karşılaştırma için,
+kendi adıyla gösterilir. Gerçekleşen K/Z vergi motorunun satırlarından salt
+okunur toplanır. Yahoo serisi işlem fiyatlarıyla uyuşmayan semboller (ör. PBK)
+kendi işlem fiyatınızla değerlenir ve grafik notunda belirtilir. Ayrıntı ve
+bulgular: `docs/performans-bulgulari.md`. Seri yoksa yüzde üretilmez, `—` yazılır.
 
 ## Veri
 

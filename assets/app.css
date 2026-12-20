@@ -875,3 +875,141 @@ td, th, .hs-val, .dh-canvas + * { font-variant-numeric: tabular-nums; }
 /* Cok dar ekranda satir kirpilmasin diye "adet" dusurulur. */
 @media (max-width:360px){ .tx-adet{display:none} }
 .tx-bos{padding:40px 20px;text-align:center;color:var(--label-3);font-size:14px;line-height:1.6}
+
+/* ══════════════════════════════════════
+   PORTFOY PANOSU — ikinci rafine (Faz 10)
+   Yalnizca #screen-portfolio ve yeni "pd-" siniflari. Ortak siniflar
+   (.pf-sec, .pf-total, .seg, ...) ve tokenlar DEGISMEZ: vergi ekrani ayni
+   siniflari kullanir ve oldugu gibi kalmalidir. Burada yalnizca bu ekrana
+   kapsamli ustune-yazma kurallari vardir.
+   ══════════════════════════════════════ */
+
+/* Daha yumusak ayraclar: token, yalniz bu ekranin icinde yeniden tanimlanir. */
+#screen-portfolio{ --separator: rgba(60,60,67,0.08); }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) #screen-portfolio{ --separator: rgba(84,84,88,0.30); }
+}
+:root[data-theme="dark"] #screen-portfolio{ --separator: rgba(84,84,88,0.30); }
+
+/* Bolumler: ince cizgi yerine hafif yuzey bantlari (zeminden bir ton ayri). */
+#screen-portfolio .pf-sec{
+  background:var(--surface-1);
+  border-bottom:none;
+  margin-bottom:8px;
+  padding:18px 20px;
+}
+#screen-portfolio .pf-sec-last{margin-bottom:0}
+
+/* Isaret renkleri */
+.pd-pos{color:var(--accent-green)}
+.pd-neg{color:var(--accent-red)}
+.pd-pos-bg{background:var(--accent-green)}
+.pd-neg-bg{background:var(--accent-red)}
+.pd-yok{color:var(--label-3)}
+
+/* — Hero — */
+.pd-eyebrow{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  font-size:12px;font-weight:600;letter-spacing:.8px;color:var(--label-2);
+  margin-bottom:8px;
+}
+.pd-val{
+  font-family:var(--font-display);
+  font-size:40px;line-height:1.05;font-weight:700;letter-spacing:-1.2px;
+  color:var(--label-1);
+  font-variant-numeric:tabular-nums lining-nums;
+}
+.pd-val-lbl{font-size:13px;color:var(--label-2);margin-top:6px}
+
+/* Maliyet → K/Z → deger cubugu */
+.pd-bar{
+  display:flex;height:4px;border-radius:var(--r-pill);overflow:hidden;
+  background:var(--fill-1);margin:14px 0 4px;
+}
+.pd-bar i{display:block;height:100%}
+.pd-bar-c{background:var(--label-3)}
+.pd-bar-k{opacity:.9}
+
+.pd-rows{margin-top:4px}
+.pd-row{
+  display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  padding:9px 0;border-bottom:1px solid var(--separator);
+}
+.pd-row:last-child{border-bottom:none;padding-bottom:0}
+.pd-k{font-size:14px;color:var(--label-2)}
+.pd-k small, .pd-perf-k small{font-size:11px;color:var(--label-3);font-weight:400}
+.pd-v{
+  display:flex;align-items:baseline;gap:8px;
+  font-size:15px;font-weight:600;color:var(--label-1);
+  font-variant-numeric:tabular-nums lining-nums;letter-spacing:-.2px;
+}
+.pd-pct{font-size:13px;font-weight:500;min-width:62px;text-align:right}
+.pd-note{font-size:12px;color:var(--label-3);margin-top:10px;line-height:1.4}
+
+/* — Performans — */
+.pd-perf-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.pd-perf-k{font-size:13px;color:var(--label-2)}
+.pd-perf-v{
+  font-family:var(--font-display);
+  font-size:28px;font-weight:700;letter-spacing:-.6px;line-height:1.15;margin-top:3px;
+  font-variant-numeric:tabular-nums lining-nums;color:var(--label-1);
+}
+.pd-perf-s{font-size:14px;font-weight:500;margin-top:1px;min-height:18px;font-variant-numeric:tabular-nums lining-nums}
+.pd-perf-d{font-size:12px;color:var(--label-2);text-align:right;padding-top:2px;white-space:nowrap}
+.pd-perf-n{font-size:12px;line-height:1.45;color:var(--label-3);margin-top:6px}
+#screen-portfolio .pf-chart{height:132px;margin:10px -4px 0}
+#screen-portfolio .pf-chart canvas{height:132px!important;touch-action:pan-y}
+#screen-portfolio .pf-ranges{margin-top:4px}
+#screen-portfolio .pf-range{padding:9px 2px;font-size:13px}
+#screen-portfolio .pf-range[aria-pressed="true"]{
+  color:var(--label-1);font-weight:600;background:var(--fill-1);
+}
+
+/* — Pozisyonlar: daha siki satirlar — */
+.pd-cnt{font-size:15px;font-weight:500;color:var(--label-3);margin-left:4px}
+#screen-portfolio .pf-sec-t{font-size:19px}
+#screen-portfolio .hlist{margin-top:2px}
+#screen-portfolio .hrow{padding:10px 0}
+#screen-portfolio .hr-tk{font-size:17px}
+#screen-portfolio .hr-val{font-size:17px}
+#screen-portfolio .hr-nm{font-size:13px;margin-top:1px}
+#screen-portfolio .hr-pct{font-size:13px;margin-top:1px}
+
+/* — Mobil — */
+@media (max-width:480px){
+  #screen-portfolio .pf-sec{padding:16px 16px}
+  .pd-val{font-size:38px}
+  .pd-row{padding:8px 0}
+  .pd-perf-v{font-size:26px}
+  #screen-portfolio .pf-chart{height:116px;margin-top:8px}
+  #screen-portfolio .pf-chart canvas{height:116px!important}
+}
+@media (max-width:340px){
+  .pd-pct{min-width:0}
+  .pd-v{gap:6px}
+  .pd-val{font-size:34px}
+}
+
+/* — Ust cubuk ve alt gezinme: ince, sakin — */
+.bar{height:50px}
+.bar-mark{
+  width:28px;height:28px;border-radius:8px;
+  background:var(--label-1);color:var(--surface-1);
+  font-size:14px;font-weight:700;box-shadow:none;
+}
+.nav{
+  padding:0 4px calc(4px + env(safe-area-inset-bottom));
+  height:calc(54px + env(safe-area-inset-bottom));
+}
+.ntab{padding:6px 4px;gap:2px}
+.nico{width:20px;height:20px}
+.nlbl{font-size:10px;letter-spacing:0}
+
+/* Portfoy ekraninda rakamlar tabular ama monospace degil: ayni sans yuzu,
+   sabit genislikli rakamlarla (sutunlar yine hizali kalir). */
+#screen-portfolio .num, .pd-val, .pd-perf-v{
+  font-family:var(--font-text);
+  font-variant-numeric:tabular-nums lining-nums;
+  font-feature-settings:'tnum' 1,'lnum' 1;
+}
+.pd-val, .pd-perf-v{font-family:var(--font-display)}

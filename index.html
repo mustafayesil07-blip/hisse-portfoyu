@@ -43,45 +43,43 @@
 ═══════════════════════════════ -->
 <div class="screen on" id="screen-portfolio">
 
-  <!-- Toplam deger -->
-  <section class="pf-sec">
-    <div class="pf-eyebrow">
+  <!-- Piyasa degeri + maliyet / K-Z iliskisi -->
+  <section class="pf-sec pd-hero">
+    <div class="pd-eyebrow">
       <span>PORTFÖY</span>
       <button class="pf-chip" id="pfScopeChip" onclick="kisiDongu()">Birleşik</button>
     </div>
-    <div class="pf-total num" id="heroVal">—</div>
-    <div class="pf-total-lbl">Toplam portföy değeri</div>
-    <div class="pf-return" id="heroPnl">—</div>
-    <div class="pf-note" id="heroSub"></div>
+    <div class="pd-val num" id="heroVal">—</div>
+    <div class="pd-val-lbl">Piyasa değeri</div>
+    <div class="pd-bar" id="heroBar" aria-hidden="true"><i class="pd-bar-c"></i><i class="pd-bar-k"></i></div>
+    <div class="pd-rows">
+      <div class="pd-row"><span class="pd-k">Yatırım maliyeti</span><span class="pd-v num" id="heroMaliyet">—</span></div>
+      <div class="pd-row"><span class="pd-k">Gerçekleşmemiş K/Z</span><span class="pd-v num" id="heroPnl">—</span></div>
+      <div class="pd-row"><span class="pd-k">Bugün</span><span class="pd-v num" id="heroDay">—</span></div>
+      <div class="pd-row"><span class="pd-k">YTD <small>(TWR)</small></span><span class="pd-v num" id="heroYTD">—</span></div>
+    </div>
+    <div class="pd-note" id="heroSub"></div>
   </section>
 
-  <!-- Dort rakam -->
-  <section class="pf-sec">
-    <div class="pf-grid">
-      <div class="pf-cell"><div class="pf-k">Yatırım maliyeti</div><div class="pf-v num" id="heroMaliyet">—</div></div>
-      <div class="pf-cell"><div class="pf-k">Pozisyon sayısı</div><div class="pf-v num" id="heroCount">—</div></div>
-      <div class="pf-cell"><div class="pf-k">Günlük getiri</div><div class="pf-v num" id="heroDay">—</div></div>
-      <div class="pf-cell"><div class="pf-k">Yıl başından beri</div><div class="pf-v num" id="heroYTD">—</div></div>
-    </div>
-  </section>
-
-  <!-- Performans -->
-  <section class="pf-sec">
-    <div class="pf-sec-head">
-      <div class="pf-sec-t">Portföy performansı</div>
-    </div>
-    <div class="pf-sec-head" style="margin-top:2px">
-      <div class="pf-sec-sub" id="perfSub">—</div>
-      <div class="pf-sec-sub num" id="perfRangeLbl">1Y</div>
+  <!-- Performans: grafik ile baslik AYNI hesaptan (zincirlenmis TWR) gelir -->
+  <section class="pf-sec pd-perf">
+    <div class="pd-perf-head">
+      <div class="pd-perf-l">
+        <div class="pd-perf-k" id="perfRangeLbl">YTD getirisi</div>
+        <div class="pd-perf-v num" id="perfDeger">—</div>
+        <div class="pd-perf-s num" id="perfKazanc"></div>
+      </div>
+      <div class="pd-perf-d num" id="perfTarih"></div>
     </div>
     <div class="pf-chart"><canvas id="perfChart"></canvas></div>
     <div class="pf-ranges" id="perfRanges"></div>
+    <div class="pd-perf-n" id="perfSub">—</div>
   </section>
 
   <!-- Pozisyonlar -->
   <section class="pf-sec">
     <div class="pf-sec-head">
-      <div class="pf-sec-t">Pozisyonlar</div>
+      <div class="pf-sec-t">Pozisyonlar <span class="pd-cnt num" id="heroCount"></span></div>
       <button class="pf-link" onclick="openAddTrade()">+ Ekle</button>
     </div>
     <div id="holdingsList" class="hlist"></div>
