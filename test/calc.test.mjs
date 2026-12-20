@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { loadApp, holdingsSnapshot, taxSnapshot, plain, ROOT } from './harness.mjs';
 
@@ -344,6 +345,171 @@ test('computeTradeDietz alim/satimi dis akis sayar, para hareketini degil', () =
 test('computeTradeDietz donem basi degeri yoksa sayi uretmez', () => {
   const c = seriCtx();
   assert.equal(c.computeTradeDietz('2026-01-02','ayse',null).deger, null);
+});
+
+// ─────────── Performans: zincirlenmis TWR (ikinci iyilestirme) ───────────
+// Senaryo: AAA 100@10 (01-02), BBB 200@5 + AAA 40@12 satis (01-05).
+//   01-02: V=1000
+//   01-05: V=1720, B=1000, S=480 → r=(1720+480)/(1000+1000)-1 = %10
+//   01-06: V=1860, akis yok      → r=1860/1720-1 = %8,14
+test('TWR: grafigin son noktasi etiketle AYNI sayidir', () => {
+  const c = seriCtx();
+  const r = c.computePerformans('2026-01-02','2026-01-06','ayse',H);
+  const son = r.noktalar[r.noktalar.length-1];
+  assert.equal(son.twr, r.twr);
+  assert.equal(son.kazanc, r.kazanc);
+  assert.ok(Math.abs(r.twr - (1.10*(1860/1720)-1)*100) < 1e-9);
+  assert.ok(Math.abs(r.kazanc - 340) < 1e-9);
+  assert.equal(r.ilkGun, '2026-01-02');
+  assert.equal(r.sonGun, '2026-01-06');
+  assert.equal(r.noktalar[0].twr, 0);
+});
+
+test('TWR: alim yapmak getiriyi sisirmez (fiyat sabitken getiri 0)', () => {
+  const c = loadApp({ storage:{
+    portfolio_seed_ver:'20261212-stmt', portfolio_cash_v1:'[]',
+    portfolio_tx_v1: JSON.stringify([
+      { id:'a', ticker:'AAA', sector:'T', side:'buy', qty:100, price:10, komisyon:0, date:'2026-01-02', owner:'ayse' },
+      { id:'b', ticker:'AAA', sector:'T', side:'buy', qty:900, price:10, komisyon:0, date:'2026-01-05', owner:'ayse' },
+    ])}}).ctx;
+  const g = { AAA:{ '2026-01-02':10, '2026-01-05':10, '2026-01-06':10 } };
+  const r = c.computePerformans('2026-01-02','2026-01-06','ayse',g);
+  assert.equal(r.noktalar[2].v, 10000);      // piyasa degeri 10 kat artti
+  assert.equal(r.twr, 0);                     // ama getiri yok
+  assert.equal(r.kazanc, 0);
+});
+
+test('TWR: piyasa degeri yukselirken getiri negatifse grafik de negatif (isaret tutarli)', () => {
+  const c = loadApp({ storage:{
+    portfolio_seed_ver:'20261212-stmt', portfolio_cash_v1:'[]',
+    portfolio_tx_v1: JSON.stringify([
+      { id:'a', ticker:'AAA', sector:'T', side:'buy', qty:100, price:10, komisyon:0, date:'2026-01-02', owner:'ayse' },
+      { id:'b', ticker:'AAA', sector:'T', side:'buy', qty:900, price:9,  komisyon:0, date:'2026-01-05', owner:'ayse' },
+    ])}}).ctx;
+  const g = { AAA:{ '2026-01-02':10, '2026-01-05':9, '2026-01-06':8 } };
+  const r = c.computePerformans('2026-01-02','2026-01-06','ayse',g);
+  assert.ok(r.noktalar[2].v > r.noktalar[0].v);   // deger 1000 → 8000: yukari
+  assert.ok(r.twr < 0, 'getiri negatif olmali: ' + r.twr);
+  assert.ok(r.kazanc < 0);
+  assert.ok(r.noktalar.every(n => n.twr <= 0));
+});
+
+test('TWR: dis akis yokken Modified Dietz ile ayni sonucu verir', () => {
+  const c = loadApp({ storage:{
+    portfolio_seed_ver:'20261212-stmt', portfolio_cash_v1:'[]',
+    portfolio_tx_v1: JSON.stringify([
+      { id:'a', ticker:'AAA', sector:'T', side:'buy', qty:100, price:10, komisyon:0, date:'2026-01-02', owner:'ayse' },
+    ])}}).ctx;
+  const g = { AAA:{ '2026-01-02':10, '2026-01-05':12, '2026-01-06':11 } };
+  const r = c.computePerformans('2026-01-02','2026-01-06','ayse',g);
+  assert.ok(Math.abs(r.twr - 10) < 1e-9);
+  assert.ok(Math.abs(r.dietz - 10) < 1e-9);
+});
+
+test('TWR: buyuk sermayede kazanc, kucuk sermayede zarar → yuzde negatif, tutar pozitif olabilir (tanim geregi)', () => {
+  const c = loadApp({ storage:{
+    portfolio_seed_ver:'20261212-stmt', portfolio_cash_v1:'[]',
+    portfolio_tx_v1: JSON.stringify([
+      { id:'a', ticker:'AAA', sector:'T', side:'buy',  qty:1000, price:10, komisyon:0, date:'2026-01-02', owner:'ayse' },
+      { id:'b', ticker:'AAA', sector:'T', side:'sell', qty:900,  price:12, komisyon:0, date:'2026-01-05', owner:'ayse' },
+    ])}}).ctx;
+  const g = { AAA:{ '2026-01-02':10, '2026-01-05':12, '2026-01-06':6 } };
+  const r = c.computePerformans('2026-01-02','2026-01-06','ayse',g);
+  assert.ok(Math.abs(r.kazanc - 1400) < 1e-9);          // +2000 − 600
+  assert.ok(Math.abs(r.twr - (-40)) < 1e-9);            // 1.2 × 0.5 − 1
+  assert.ok(r.noktalar[r.noktalar.length-1].twr < 0);   // grafik de etiketle ayni isaret
+});
+
+test('TWR: seri/ilk-son noktadan az veride sayi uretmez, sebebini soyler', () => {
+  const c = seriCtx();
+  const r = c.computePerformans('2026-01-02','2026-01-02','ayse',H);
+  assert.equal(r.twr, null);
+  assert.ok(r.sebep);
+});
+
+test('Islem fiyati yedegi: olcegi kayan sembol kendi islem fiyatlariyla degerlenir', () => {
+  const c = loadApp({ storage:{
+    portfolio_seed_ver:'20261212-stmt', portfolio_cash_v1:'[]',
+    portfolio_tx_v1: JSON.stringify([
+      { id:'a', ticker:'PBK', sector:'T', side:'buy',  qty:100, price:1.4,  komisyon:0, date:'2026-01-02', owner:'ayse' },
+      { id:'b', ticker:'PBK', sector:'T', side:'sell', qty:100, price:0.28, komisyon:0, date:'2026-01-06', owner:'ayse' },
+    ])}}).ctx;
+  const kayik = { PBK:{ '2026-01-02':28, '2026-01-05':29, '2026-01-06':30 } };   // baska sirket
+  const gunler = ['2026-01-02','2026-01-05','2026-01-06'];
+  const varsayilan = c.buildPortfolioSeries(gunler, kayik, 'ayse');
+  assert.equal(varsayilan.uyumsuz.length, 1);        // varsayilan: disarida
+  assert.equal(varsayilan.yedek.length, 0);
+  const yedekli = c.buildPortfolioSeries(gunler, kayik, 'ayse', {islemFiyatYedegi:true});
+  assert.equal(yedekli.yedek.length, 1);
+  assert.equal(yedekli.yedek[0].ticker, 'PBK');
+  assert.equal(yedekli.seri.length, 3);
+  assert.equal(yedekli.seri[0].v, 140);              // 100 x 1.4 (son islem fiyati)
+  assert.equal(yedekli.seri[1].v, 140);              // ileri tasinir
+  const r = c.computePerformans('2026-01-02','2026-01-06','ayse',kayik);
+  assert.equal(r.yedek.length, 1);
+  // 140 → satis 28: gercek kayip -112 USD, %80 dusus
+  assert.ok(Math.abs(r.kazanc - (-112)) < 1e-9);
+  assert.ok(Math.abs(r.twr - (-80)) < 1e-9);
+});
+
+test('donemBaslangici: sabit tarihler, 3A ile 6A farkli, hafta sonu onceki cumaya yuvarlanir', () => {
+  const c = seriCtx();
+  const bugun = '2026-12-18';                          // Cuma
+  assert.equal(c.donemBaslangici('1H', bugun, 'ayse'), '2026-12-11');
+  assert.equal(c.donemBaslangici('1A', bugun, 'ayse'), '2026-11-18');
+  assert.equal(c.donemBaslangici('YTD', bugun, 'ayse'), '2025-12-31');   // onceki yilin son is gunu
+  assert.notEqual(c.donemBaslangici('3A', bugun, 'ayse'), c.donemBaslangici('6A', bugun, 'ayse'));
+  assert.equal(c.donemBaslangici('3A', '2026-12-20', 'ayse'), '2026-09-18');  // Pazar - 91 gun = Cuma
+  assert.equal(c.donemBaslangici('ALL', bugun, 'ayse'), '2026-01-01');        // ilk islemden (01-02) onceki hafta ici gun
+  assert.equal(c.donemBaslangici('YTD', '2027-01-04', 'ayse'), '2026-12-31');
+});
+
+test('tarih yardimcilari UTC tabanli, hafta sonunu atlar', () => {
+  const c = seriCtx();
+  assert.deepEqual(plain(c.isGunleri('2026-12-14','2026-12-20')),
+    ['2026-12-14','2026-12-15','2026-12-16','2026-12-17','2026-12-18']);
+  assert.equal(c.gunEkle('2026-02-28', 1), '2026-03-01');
+  assert.equal(c.gunFarki('2026-01-01','2026-12-18'), 351);
+  assert.equal(c.oncekiIsGunu('2026-01-05'), '2026-01-02');
+});
+
+// Saat dilimi regresyonu: Turkiye (UTC+3) gunleri bir gun geri kaydiriyordu.
+for (const tz of ['Europe/Istanbul', 'America/Los_Angeles', 'Pacific/Auckland']) {
+  test(`tarih hesaplari saat diliminden bagimsiz: ${tz}`, () => {
+    const kod = `
+      import { loadApp } from ${JSON.stringify(path.join(ROOT, 'test/harness.mjs'))};
+      const c = loadApp().ctx;
+      console.log(JSON.stringify({
+        gun: c.isGunleri('2026-12-14','2026-12-18'),
+        ytd: c.donemBaslangici('YTD','2026-12-18',null),
+        h1:  c.donemBaslangici('1H','2026-12-18',null),
+      }));`;
+    const out = spawnSync(process.execPath, ['--input-type=module', '-e', kod],
+      { env: { ...process.env, TZ: tz }, encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+    const o = JSON.parse(out.stdout.trim().split('\n').pop());
+    assert.deepEqual(o.gun, ['2026-12-14','2026-12-15','2026-12-16','2026-12-17','2026-12-18']);
+    assert.equal(o.ytd, '2025-12-31');
+    assert.equal(o.h1, '2026-12-11');
+  });
+}
+
+test('Gerceklesen + gerceklesmemis K/Z = grafigin toplam kazanci (tutarli fiyatlarla)', () => {
+  const c = loadApp({ storage:{
+    portfolio_seed_ver:'20261212-stmt', portfolio_cash_v1:'[]',
+    portfolio_tx_v1: JSON.stringify([
+      { id:'a', ticker:'AAA', sector:'T', side:'buy',  qty:100, price:10, komisyon:0, date:'2026-01-02', owner:'ayse' },
+      { id:'b', ticker:'AAA', sector:'T', side:'sell', qty:40,  price:12, komisyon:0, date:'2026-01-05', owner:'ayse' },
+      { id:'c', ticker:'BBB', sector:'T', side:'buy',  qty:200, price:5,  komisyon:0, date:'2026-01-05', owner:'ayse' },
+    ])}}).ctx;
+  c.dayChange = {};
+  c.prices = { AAA: 11, BBB: 6 };                        // serinin son kapanisiyla ayni
+  const r = c.computePerformans('2026-01-01','2026-01-06','ayse',H);
+  const gerceklesen = c.gerceklesenKZ('ayse');
+  const gerceklesmemis = c.computeHoldings('ayse').reduce((t,h)=>t+h.unrealizedPnl, 0);
+  assert.ok(Math.abs(gerceklesen - 80) < 1e-9);          // 40 x (12-10)
+  assert.ok(Math.abs(r.kazanc - (gerceklesen + gerceklesmemis)) < 1e-6,
+    `${r.kazanc} vs ${gerceklesen + gerceklesmemis}`);
 });
 
 // ─────────── Islem yazma (Faz 4) ───────────

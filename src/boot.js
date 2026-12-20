@@ -1,6 +1,6 @@
 // Bu dosya index.html'den Faz 1'de ayrildi. Icerik birebir tasindi.
 // Service worker kaydi ve guncelleme dongusu.
-window.APP_VERSION = '2026.12.18-11';
+window.APP_VERSION = '2026.12.20-1';
 (function(){
   if(!('serviceWorker' in navigator)) return;
 
