@@ -6,28 +6,28 @@
  "holdings": [
   {
    "ticker": "ANT",
-   "sector": "Teknoloji",
+   "sector": "Yapay Zeka",
    "qty": 50,
    "avgCost": 109.4182,
    "costBasis": 5470.91
   },
   {
    "ticker": "CRDO",
-   "sector": "Teknoloji",
+   "sector": "Yarı İletken",
    "qty": 22,
    "avgCost": 180.015,
    "costBasis": 3960.33
   },
   {
    "ticker": "IONQ",
-   "sector": "Teknoloji",
+   "sector": "Kuantum Bilişim",
    "qty": 120,
    "avgCost": 37.81683333,
    "costBasis": 4538.02
   },
   {
    "ticker": "LUNR",
-   "sector": "Havacilik",
+   "sector": "Uzay ve Havacılık",
    "qty": 216,
    "avgCost": 24.51201306,
    "costBasis": 5294.59
@@ -41,49 +41,49 @@
   },
   {
    "ticker": "ONDS",
-   "sector": "Havacilik",
+   "sector": "Savunma ve Dron",
    "qty": 700,
    "avgCost": 10.39517857,
    "costBasis": 7276.63
   },
   {
    "ticker": "RKLB",
-   "sector": "Havacilik",
+   "sector": "Uzay ve Havacılık",
    "qty": 122,
    "avgCost": 66.43409836,
    "costBasis": 8104.96
   },
   {
    "ticker": "SMH",
-   "sector": "Hisse ETF",
+   "sector": "Yarı İletken",
    "qty": 17,
    "avgCost": 583.42382353,
    "costBasis": 9918.2
   },
   {
    "ticker": "SPCX",
-   "sector": "Havacilik",
+   "sector": "Uzay ve Havacılık",
    "qty": 61,
    "avgCost": 153.20721311,
    "costBasis": 9345.64
   },
   {
    "ticker": "THRM",
-   "sector": "Otomotiv",
+   "sector": "Otomotiv Parçaları",
    "qty": 8.4776,
    "avgCost": 44.69639532,
    "costBasis": 378.92
   },
   {
    "ticker": "TSLA",
-   "sector": "Otomotiv",
+   "sector": "Elektrikli Araç",
    "qty": 13,
    "avgCost": 414.83576923,
    "costBasis": 5392.86
   },
   {
    "ticker": "VRT",
-   "sector": "Teknoloji",
+   "sector": "Veri Merkezi Altyapı",
    "qty": 18,
    "avgCost": 324.08694444,
    "costBasis": 5833.57

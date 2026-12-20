@@ -512,6 +512,35 @@ test('Gerceklesen + gerceklesmemis K/Z = grafigin toplam kazanci (tutarli fiyatl
     `${r.kazanc} vs ${gerceklesen + gerceklesmemis}`);
 });
 
+// ─────────── Sektor adlari ───────────
+test('sektor gocu yalniz sector alanini degistirir, bir kez calisir, elle duzenleme ezilmez', () => {
+  const eski = [
+    { id:'a', ticker:'IONQ', sector:'Teknoloji', side:'buy', qty:5, price:10, komisyon:1, date:'2026-02-02', owner:'eda', note:'x' },
+    { id:'b', ticker:'ZZZZ', sector:'Diger', side:'buy', qty:1, price:2, komisyon:0, date:'2026-02-03', owner:'eda' },
+  ];
+  const storage = { portfolio_seed_ver:'20261212-stmt', portfolio_cash_v1:'[]',
+    portfolio_seed_applied_v1: JSON.stringify([]), portfolio_tx_v1: JSON.stringify(eski) };
+  const c = loadApp({ storage }).ctx;
+  const a = c.txData.find(t => t.id === 'a'), b = c.txData.find(t => t.id === 'b');
+  assert.equal(a.sector, 'Kuantum Bilişim');
+  assert.equal(b.sector, 'Diger');                       // haritada yok: dokunulmaz
+  assert.deepEqual(plain({ ...a, sector:0 }), { id:'a', ticker:'IONQ', sector:0, side:'buy', qty:5, price:10, komisyon:1, date:'2026-02-02', owner:'eda', note:'x' });
+  // kullanici elle degistirir, yeniden yukleme ezmez
+  const kayit = JSON.parse(storage.portfolio_tx_v1);
+  kayit.find(t => t.id === 'a').sector = 'Hisse ETF';
+  storage.portfolio_tx_v1 = JSON.stringify(kayit);
+  const c2 = loadApp({ storage }).ctx;
+  assert.equal(c2.txData.find(t => t.id === 'a').sector, 'Hisse ETF');
+});
+
+test('acik pozisyonlarin hepsi haritada ve listede', () => {
+  const c = loadApp().ctx;
+  for (const h of c.computeHoldings(null)) {
+    assert.ok(c.SEKTOR_HARITA[h.ticker] || h.ticker === 'MOD', h.ticker + ' haritada yok');
+    assert.ok(c.SEKTOR_LISTESI.includes(h.sector), h.sector + ' listede yok');
+  }
+});
+
 // ─────────── Islem yazma (Faz 4) ───────────
 function yazmaCtx(){
   return loadApp({ storage: {
