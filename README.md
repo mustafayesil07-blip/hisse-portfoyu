@@ -62,8 +62,9 @@ için hesap düzeyinde para akışlarıyla birleştirilmez. Başlıkta ve grafik
 günlük getiriler, alım/satımlar sermaye girişi/çıkışı sayılarak çarpılır.
 Grafik kümülatif TWR'yi çizer, etiket onun son noktasıdır. Ortalama sermayeye
 göre getiri (Modified Dietz, `computeTradeDietz`) yalnızca karşılaştırma için,
-kendi adıyla gösterilir. Gerçekleşen K/Z vergi motorunun satırlarından salt
-okunur toplanır. Yahoo serisi işlem fiyatlarıyla uyuşmayan semboller (ör. PBK)
+kendi adıyla gösterilir. Performans `performansIslemleri` listesini kullanır:
+alış kaydı olmayan satışlar hariç, opsiyon atamaları o günkü kapanıştan, spinoff
+para girişi değil. Vergi ve maliyet ham kayıtlarla (strike) hesaplanır. Yahoo serisi işlem fiyatlarıyla uyuşmayan semboller (ör. PBK)
 kendi işlem fiyatınızla değerlenir ve grafik notunda belirtilir. Ayrıntı ve
 bulgular: `docs/performans-bulgulari.md`. Seri yoksa yüzde üretilmez, `—` yazılır.
 
