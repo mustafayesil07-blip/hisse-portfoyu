@@ -79,14 +79,10 @@ tartar, Dietz dolar-gün tartar. İkisi de doğru, ama farklı soruları yanıtl
 **Çözüm:** başlık ve grafik **TWR**'yi (zincirleme) kullanır; Dietz ayrıca
 "ortalama sermayeye göre getiri" olarak, doğru adıyla, analiz bölümünde gösterilir.
 
-**Bilinen özellik — yüzde ve tutarın işareti farklı olabilir.** Mustafa, "Tümü":
-TWR −%52, kazanç +2.942 $. Sebep: ilk günlerde ~17 bin $'lık sermayede +%24
-kazanıldı (+4,1 bin $); sonradan sermaye 1–5 bin $'a düşünce yüzde bazında büyük
-kayıplar oldu. TWR bunları eşit ağırlıkla çarptığı için yüzde negatif, dolar
-toplamı pozitif çıkar. Bu bir hata değil TWR'nin tanımıdır; ama kullanıcının
-şikâyet ettiği türden bir çelişki gibi görünebileceği için arayüz bu durumda
-grafiğin altına açık bir not yazar ve testle (`TWR: büyük sermayede kazanç…`)
-belgelenmiştir. Grafik ile etiket her zaman aynı işaretlidir.
+**Düzeltme (27 Aralık 2026):** Bu belgede daha önce Mustafa "Tümü" için
+"TWR −%52, kazanç +2.942 $" sonucu TWR'nin doğal özelliği diye açıklanmıştı.
+Yanlıştı: kaynağı alış kaydı olmayan satışlardı (bkz. B6). Yukarıdaki tablodaki
+rakamlar ve "+%24 kazanıldı" açıklaması da B6–B8 öncesine aittir.
 
 ## B4 — Ana ekrandaki "Toplam getiri" aslında gerçekleşmemiş K/Z
 
@@ -130,3 +126,39 @@ Bu karşılaştırma `test/calc.test.mjs` içinde otomatik testtir.
   satış gününe yığılmış görünür (≈2,1 bin $).
 - Hesap düzeyinde (nakit dahil) getiri için 2025 ekstreleri ve nakit bakiye
   takibi gerekir; bu uygulama hisse kolunu ölçer.
+
+---
+
+# İkinci denetim (27 Aralık 2026)
+
+Formül ayrı bir kodla baştan yazılıp 7 dönem × 3 görünümde karşılaştırıldı;
+formül doğruydu, sorunlar girdilerdeydi.
+
+- **B6 — Alış kaydı olmayan satışlar:** Mustafa, 3 Ekim 2025, 30 SGOV ve 7 ETF
+  (4.101 $ hasılat). Hasılatın tamamı kâr sayılıyordu; birleşik görünümde eksik
+  30 SGOV Eda'nın adedinden de düşülüyordu. Artık kişi bazında, kayıtlı adetle
+  sınırlanır (`performansIslemleri`) ve arayüzde bildirilir. Vergi motoruna
+  dokunulmadı: Mustafa 2025 matrahı (125.411 ₺) aynı eksikten etkileniyor.
+- **B7 — Geçmiş fiyat bir kez iniyordu:** artık fiyat güncellemesinden sonra
+  eskiyen seriler yenilenir (`gecmisiYenilenecekler`). Seans ortasında gelen
+  son gün atılır (New York 16:20). Grafik son gerçek kapanışta biter.
+- **B8 — Opsiyon ataması:** performansta strike yerine o günün kapanışı; fark
+  Analiz'de "Opsiyon atama etkisi". Vergi ve maliyet strike'ta kalır.
+- **B9 — MOD/THRM ayrılması** para girişi sayılmaz (378,92 $ dönem kayması).
+- **B10 — "Bugün"** piyasa değeriyle aynı fiyatı kullanır, gün içi alım/satımı
+  hesaba katar; piyasa kapalıyken "Son seans (tarih)" yazar.
+
+Özdeşlik (testli): gerçekleşen + gerçekleşmemiş K/Z = performans kazancı + atama
+etkisi. 24 Aralık kapanışı, birleşik: −46.192 = −13.337 + (−32.855).
+
+| Birleşik | Önce | Sonra |
+|---|---|---|
+| 1H | −%2,41 | −%2,41 |
+| 1A | +%16,07 | +%16,07 |
+| 3A | −%19,40 | −%18,94 |
+| 6A | −%32,65 | −%33,11 |
+| YTD | −%18,69 | −%12,43 |
+| 1Y | −%20,71 | −%14,54 |
+| Tümü | −%9,36 | −%2,51 |
+
+Açık kalanlar: temettü, ileride olacak hisse bölünmeleri, endeks kıyası.

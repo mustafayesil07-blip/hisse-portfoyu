@@ -512,6 +512,109 @@ test('Gerceklesen + gerceklesmemis K/Z = grafigin toplam kazanci (tutarli fiyatl
     `${r.kazanc} vs ${gerceklesen + gerceklesmemis}`);
 });
 
+// ─────────── Performans denetimi: eksik alis, atama, spinoff, tazeleme ───────────
+function txCtx(tx){
+  return loadApp({ storage:{ portfolio_seed_ver:'20261212-stmt', portfolio_cash_v1:'[]',
+    portfolio_tx_v1: JSON.stringify(tx.map((t,i)=>({ id:'t'+i, sector:'T', komisyon:0, owner:'eda', ...t }))) }}).ctx;
+}
+const G3 = { AAA:{ '2026-01-01':10, '2026-01-02':10, '2026-01-05':12, '2026-01-06':12 } };
+
+test('alis kaydi olmayan satis kar sayilmaz; birlesik = kisilerin toplami', () => {
+  const c = txCtx([
+    { ticker:'AAA', side:'buy',  qty:100, price:10, date:'2026-01-02' },
+    { ticker:'AAA', side:'sell', qty:100, price:12, date:'2026-01-06' },
+    { ticker:'AAA', side:'buy',  qty:10,  price:10, date:'2026-01-02', owner:'mustafa' },
+    { ticker:'AAA', side:'sell', qty:40,  price:12, date:'2026-01-05', owner:'mustafa' },
+  ]);
+  const p = o => c.computePerformans('2026-01-01','2026-01-06',o,G3);
+  assert.equal(p('mustafa').kazanc, 20);                 // 10 adet x 2; 30 adet disarida
+  assert.equal(p(null).kazanc, p('eda').kazanc + p('mustafa').kazanc);
+  assert.equal(p('mustafa').eslesmeyen[0].adet, 30);
+  assert.equal(c.gerceklesenKZ('mustafa'), 20);
+  assert.equal(c.txData.find(t => t.qty === 40).qty, 40);  // kayit degismez
+});
+
+test('atama performansa kapanis fiyatiyla girer, fark ayrica bildirilir', () => {
+  const c = txCtx([{ ticker:'AAA', side:'buy', qty:100, price:15, date:'2026-01-02', assigned:true }]);
+  const r = c.computePerformans('2026-01-01','2026-01-06','eda',G3);
+  assert.equal(r.kazanc, 200);
+  assert.equal(r.atamaEtkisi, -500);
+  assert.equal(c.txData[0].price, 15);
+});
+
+test('spinoff para girisi sayilmaz, toplam kazanc degismez', () => {
+  const c = txCtx([
+    { ticker:'MOD',  side:'buy', qty:10, price:85, date:'2026-09-28' },
+    { ticker:'THRM', side:'buy', qty:5,  price:30, date:'2026-10-01' },
+  ]);
+  const h = { MOD:{ '2026-09-25':100,'2026-09-28':100,'2026-09-30':100,'2026-10-01':80 }, THRM:{ '2026-09-30':40,'2026-10-01':40 } };
+  assert.equal(c.computePerformans('2026-09-30','2026-10-01','eda',h).kazanc, 0);
+  assert.ok(Math.abs(c.computePerformans('2026-09-25','2026-10-01','eda',h).kazanc) < 1e-9);
+});
+
+test('gercek veride: gerceklesen + gerceklesmemis = performans + atama etkisi', () => {
+  const c = loadApp().ctx;
+  // Her sembolun her islem gunu icin kapanisi olan yapay gecmis
+  const h = {}, son = '2026-12-11';
+  c.dayChange = {}; c.prices = {};
+  for (const t of c.txData) (h[t.ticker] ??= {})[t.date] = t.price * (t.assigned ? 0.9 : 1.02);
+  for (const k in h) { h[k][son] = 20; }
+  for (const k in h) c.prices[k] = c.seriTutarliMi(k, h[k], Object.keys(h[k]).sort()).tamam ? 20 : null;
+  for (const o of [null,'eda','mustafa']) {
+    const r = c.computePerformans(c.donemBaslangici('ALL', son, o), son, o, h);
+    const kz = c.gerceklesenKZ(o) + c.computeHoldings(o).reduce((t,x)=>t+x.unrealizedPnl,0);
+    assert.equal(r.yedek.length, 0);
+    assert.ok(Math.abs(kz - (r.kazanc + r.atamaEtkisi)) < 0.01, `${o}: ${kz} vs ${r.kazanc + r.atamaEtkisi}`);
+  }
+});
+
+test('kapanis New York 16:20 sonrasi kesinlesir; seans ici gun atilir', () => {
+  const c = seriCtx();
+  assert.equal(c.sonTamamKapanis(new Date('2026-12-18T20:00:00Z')), '2026-12-17');  // 15:00 NY
+  assert.equal(c.sonTamamKapanis(new Date('2026-12-18T21:30:00Z')), '2026-12-18');  // 16:30 NY
+  assert.equal(c.sonTamamKapanis(new Date('2026-12-20T12:00:00Z')), '2026-12-18');  // Pazar
+  assert.equal(c.sonTamamKapanis(new Date('2026-07-15T20:30:00Z')), '2026-07-15');  // yaz saati
+  assert.deepEqual(plain(c.seansIciGunuAt({ '2026-12-17':1, '2026-12-18':2 }, new Date('2026-12-18T20:00:00Z'))), { '2026-12-17':1 });
+});
+
+test('gecmis tazeleme: elde olan eskiyince iner, kapanmis pozisyon inmez', () => {
+  const c = txCtx([
+    { ticker:'AAA', side:'buy',  qty:1, price:10, date:'2026-01-02' },
+    { ticker:'BBB', side:'buy',  qty:1, price:10, date:'2026-01-02' },
+    { ticker:'BBB', side:'sell', qty:1, price:10, date:'2026-01-05' },
+    { ticker:'YENI',side:'buy',  qty:1, price:10, date:'2026-01-05' },
+  ]);
+  const m = t => ({ cekildi:t }), h = { AAA:{x:1}, BBB:{x:1} };
+  const l = (simdi, meta) => plain(c.gecmisiYenilenecekler(new Date(simdi), h, meta));
+  const eski = { AAA:m('2026-01-06T22:00:00Z'), BBB:m('2026-01-06T22:00:00Z') };
+  assert.deepEqual(l('2026-01-08T12:00:00Z', eski), ['AAA','YENI']);
+  assert.deepEqual(l('2026-01-07T12:00:00Z', eski), ['YENI']);
+  assert.deepEqual(l('2026-01-07T12:00:00Z', { ...eski, YENI:{ deneme:'2026-01-07T10:00:00Z' } }), []);
+});
+
+test('eski seri bugune duz cizgiyle uzatilmaz', () => {
+  const c = txCtx([{ ticker:'AAA', side:'buy', qty:1, price:10, date:'2026-01-02' }]);
+  assert.equal(c.perfSonGunu('2026-02-01', 'eda', G3), '2026-01-06');
+});
+
+test('gunluk degisim: bugun alinan, bugun satilan ve seans sonrasi fiyat', () => {
+  const c = txCtx([
+    { ticker:'AAA', side:'buy',  qty:10, price:8,  date:'2026-01-02' },
+    { ticker:'AAA', side:'buy',  qty:10, price:11, date:'2026-01-06' },
+    { ticker:'AAA', side:'sell', qty:5,  price:12, date:'2026-01-06' },
+  ]);
+  c.prices = { AAA:12 };
+  c.dayChange = { AAA:{ previousClose:10, marketState:'REGULAR', seansGunu:'2026-01-06' } };
+  assert.equal(c.gunlukDegisim('eda').usd, 30);          // 10x2 + 10x1
+  c.dayChange.AAA.marketState = 'POST'; c.dayChange.AAA.postMarketPrice = 13;
+  assert.equal(c.gunlukDegisim('eda').usd, 45);          // kalan 15 adet x +1
+  // Acilis oncesi: dunku hareket degil, son kapanisa gore
+  c.dayChange = { AAA:{ previousClose:10, marketState:'PRE', preMarketPrice:12.5, seansGunu:'2026-01-06', cekimGunu:'2026-01-07' } };
+  assert.equal(c.gunlukDegisim('eda').usd, 7.5);
+  c.dayChange = {};
+  assert.equal(c.gunlukDegisim('eda').usd, null);
+});
+
 // ─────────── Sektor adlari ───────────
 test('sektor gocu yalniz sector alanini degistirir, bir kez calisir, elle duzenleme ezilmez', () => {
   const eski = [

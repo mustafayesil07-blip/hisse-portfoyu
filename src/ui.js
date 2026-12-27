@@ -173,6 +173,8 @@ function fetchAllPrices() {
               postMarketChange:   q.postMarketChange    || null,
               postMarketChangePct:q.postMarketChangePct || null,
               marketState:        q.marketState         || 'CLOSED',
+              seansGunu:          q.updatedAt ? nyZamani(new Date(q.updatedAt)).gun : null,
+              cekimGunu:          nyZamani(new Date()).gun,
             };
             // Sirket adini sakla: cevrimdisiyken de satirda gorunsun
             if (q.name) tickerNames[t] = q.name;
@@ -188,6 +190,7 @@ function fetchAllPrices() {
       _lastPriceUpdate = new Date();
       if (updated > 0) savePriceUpdatedAt(_lastPriceUpdate.toISOString());
       renderPortfolio();
+      perfGecmisiTazele();
       var total = tickers.length;
       if (updated === 0) {
         fiyatDurum('Fiyat alınamadı', 'var(--rose)', false);
@@ -509,20 +512,12 @@ function renderPortfolio(){
   // (Kapanmis pozisyonlarin sonucu burada YOKTUR — Analiz > Gerceklesen K/Z.)
   pdDegerYaz('heroPnl', holdings.length ? totalPnl : null, totalPct);
 
-  // Gunluk getiri
-  var totalDayChangeDollar = holdings.reduce(function(s,h){
-    var dc = dayChange[h.ticker];
-    return s + (dc && dc.change ? dc.change * h.qty : 0);
-  }, 0);
-  var prevTotalMV = holdings.reduce(function(s,h){
-    var dc = dayChange[h.ticker];
-    var prev = dc && dc.previousClose ? dc.previousClose : h.currentPrice;
-    return s + prev * h.qty;
-  }, 0);
-  var totalDayChangePct = prevTotalMV > 0 ? totalDayChangeDollar / prevTotalMV * 100 : 0;
-  var hasDayData = Object.keys(dayChange).length > 0;
-
-  pdDegerYaz('heroDay', (hasDayData && totalDayChangeDollar !== 0) ? totalDayChangeDollar : null, totalDayChangePct);
+  // Gunluk degisim. Piyasa kapaliyken son seansi gosterir; "Bugün" demez.
+  var gd = gunlukDegisim(curOwnerFilter);
+  pdDegerYaz('heroDay', gd.usd, gd.yuzde);
+  var gl = document.getElementById('heroDayLbl');
+  if(gl) gl.textContent = (gd.seans && gd.seans !== nyZamani(new Date()).gun)
+    ? 'Son seans ('+gunKisa(gd.seans)+')' : 'Bugün';
 
   // Seans disi islem varsa kisa bir not
   var hs=document.getElementById('heroSub');
@@ -1715,9 +1710,14 @@ function renderAnaliz(){
         '<div class="an-alt num">'+pdTutar(r.kazanc)+'</div></div></div>';
   }
 
-  // Gerceklesen K/Z: kapanmis satislar (vergi motorunun satirlari, salt okunur).
-  var gerceklesen = null;
-  try { gerceklesen = gerceklesenKZ(curOwnerFilter); } catch(e){}
+  // Gerceklesen K/Z: kapanmis satislar (kayitli alis lotlarina gore).
+  var gerceklesen = null, eslesmeyen = [], atamaEtkisi = 0;
+  try {
+    gerceklesen = gerceklesenKZ(curOwnerFilter);
+    var _pi = performansIslemleri(curOwnerFilter, priceHist);
+    eslesmeyen = _pi.eslesmeyen;
+    atamaEtkisi = _pi.atamalar.reduce(function(t, x){ return t + x.etki; }, 0);
+  } catch(e){}
 
   // Yogunlasma: Herfindahl-Hirschman endeksi
   var paylar=holdings.map(function(h){ return totalMV>0?h.marketValue/totalMV:0; });
@@ -1769,7 +1769,7 @@ function renderAnaliz(){
       (gecmisVar
         ? PERF_DONEMLER.map(donemSatiri).join('')+
           '<div class="an-not">TWR, günlük getirileri zincirler; alım ve satımlar sermaye girişi/çıkışı sayılır, yani getiriyi şişirmez. '+
-          'Hisse portföyüdür, nakit hariç. USD tutarı o dönemin kazancıdır; yüzde farklı olabilir çünkü sermaye dönem içinde değişti.</div>'
+          'Opsiyon atamaları o günkü kapanış fiyatından girer. Hisse portföyüdür; nakit, prim ve temettü hariç. USD tutarı o dönemin kazancıdır; yüzde farklı olabilir çünkü sermaye dönem içinde değişti.</div>'
         // Gecmis seri olmadan donemsel getiri hesaplanamaz; ayni gerekceyi
         // tekrarlamak yerine indirmeyi tek dokunusla teklif ediyoruz.
         : '<div class="an-not" style="margin-top:0">Dönemsel getiri için geçmiş kapanış fiyatları gerekiyor.</div>'+
@@ -1784,7 +1784,16 @@ function renderAnaliz(){
         ? satir('Gerçekleşen K/Z',pdTutar(gerceklesen),renkK(gerceklesen),
             'Kapanmış satışlar (FIFO / seçilen lot), komisyon dahil')+
           satir('Toplam K/Z',pdTutar(gerceklesen+toplamPnl),renkK(gerceklesen+toplamPnl),
-            'Gerçekleşen + gerçekleşmemiş')
+            'Gerçekleşen + gerçekleşmemiş')+
+          (Math.round(atamaEtkisi)!==0
+            ? satir('Opsiyon atama etkisi',pdTutar(atamaEtkisi),renkK(atamaEtkisi),
+                'Strike ile o günkü kapanış farkı; Toplam K/Z içinde, TWR dışında. Alınan primler hariç')
+            : '')+
+          (eslesmeyen.length
+            ? '<div class="an-not">Alış kaydı olmayan satışlar K/Z ve getiriye katılmadı: '+
+              escHtml(eslesmeyenOzet(eslesmeyen))+' ('+fmt$(eslesmeyen.reduce(function(t,x){return t+x.tutar;},0))+
+              ' hasılat). Alışları İşlemler ekranından girerseniz hesaba katılır.</div>'
+            : '')
         : '')+
       satir('Kazanan / kaybeden',kazanan.length+' / '+kaybeden.length,null,
             'Kazanma oranı %'+kazanmaOrani.toFixed(0))+
@@ -1937,7 +1946,8 @@ function perfHesapla(kod){
     var bugun = yerelBugun();
     var bas = donemBaslangici(kod, bugun, curOwnerFilter);
     if(bas){
-      r = computePerformans(bas, bugun, curOwnerFilter, priceHist);
+      var son = perfSonGunu(bugun, curOwnerFilter, priceHist);
+      r = computePerformans(bas, son, curOwnerFilter, priceHist);
       r.kod = kod; r.istenenBas = bas;
     }
   } catch(e){ r = null; }
@@ -1963,9 +1973,17 @@ function perfDonemSec(k){
 
 // Gecmis fiyatlari cek. Sembol basina bir istek; Vercel'de calisir,
 // GitHub Pages'te sunucusuz fonksiyon olmadigi icin calismaz.
-function perfGecmisiCek(){
+// Fiyat guncellemesinden sonra cagrilir: gecmis daha once indirildiyse
+// yalniz eskiyen veya yeni eklenen sembolleri tazeler.
+function perfGecmisiTazele(){
+  if(!Object.keys(priceHist).length) return;
+  var l = gecmisiYenilenecekler(new Date(), priceHist, priceHistMeta);
+  if(l.length) perfGecmisiCek(l);
+}
+
+function perfGecmisiCek(liste){
   if(_perfCekiliyor) return;
-  var eksik = perfEksikSemboller();
+  var eksik = Array.isArray(liste) ? liste : perfEksikSemboller();
   if(!eksik.length){ perfCiz(); return; }
   _perfCekiliyor = true;
   perfDurum('Geçmiş fiyatlar indiriliyor… (0/'+eksik.length+')');
@@ -1977,21 +1995,34 @@ function perfGecmisiCek(){
     if(!sirada.length){
       _perfCekiliyor = false;
       savePriceHist();
-      if(basarili) renderPortfolio();
+      if(basarili || Array.isArray(liste)) renderPortfolio();
       else perfDurum('Geçmiş fiyat alınamadı' + (hatalar[0] ? ' — '+hatalar[0] : ''), true);
       return;
     }
     var tk = sirada.shift();
-    fetch(PROXY_BASE+'/api/quote?symbol='+encodeURIComponent(tk)+'&history=1&range=2y&interval=1d')
+    fetch(PROXY_BASE+'/api/quote?symbol='+encodeURIComponent(tk)+'&history=1&range=2y&interval=1d&k='+sonTamamKapanis(new Date()))
       .then(function(r){ return r.ok ? r.json() : r.json().then(function(j){ throw new Error(j.error||('HTTP '+r.status)); }); })
       .then(function(j){
         if(j && j.gun && Object.keys(j.gun).length){
-          priceHist[tk]=j.gun;
-          priceHistMeta[tk]={cekildi:new Date().toISOString(), gun:Object.keys(j.gun).length};
+          var simdi = new Date();
+          var yeni = seansIciGunuAt(j.gun, simdi), eski = priceHist[tk] || {};
+          // 2 yillik pencerenin disinda kalan eski gunler silinmesin; olcek
+          // degismisse (bolunme) eski seri tasinmaz.
+          var ilk = Object.keys(yeni).sort()[0];
+          if(ilk && eski[ilk] && Math.abs(eski[ilk]/yeni[ilk]-1) < 0.01)
+            Object.keys(eski).forEach(function(g){ if(g < ilk) yeni[g] = eski[g]; });
+          if(!ilk) throw new Error('veri yok');
+          priceHist[tk]=yeni;
+          priceHistMeta[tk]={cekildi:simdi.toISOString(), gun:Object.keys(yeni).length};
           basarili++;
         } else { hatalar.push(tk+': veri yok'); }
       })
-      .catch(function(e){ hatalar.push(tk+': '+e.message); })
+      .catch(function(e){
+        hatalar.push(tk+': '+e.message);
+        var m = priceHistMeta[tk] || {};
+        m.deneme = new Date().toISOString();
+        priceHistMeta[tk] = m;
+      })
       .then(function(){
         bitti++;
         perfDurum('Geçmiş fiyatlar indiriliyor… ('+bitti+'/'+eksik.length+')');
@@ -2063,6 +2094,12 @@ var perfEklenti = {
     }
   }
 };
+
+function eslesmeyenOzet(l){
+  var m = {};
+  l.forEach(function(x){ m[x.ticker] = (m[x.ticker]||0) + x.adet; });
+  return Object.keys(m).map(function(t){ return fmtQty(m[t])+' '+t; }).join(', ');
+}
 
 function perfCiz(){
   perfRangesCiz();
@@ -2167,7 +2204,9 @@ function perfCiz(){
     parca.push('Veri '+gunKisa(r.ilkGun,true)+' tarihinde başlıyor');
   if(r.yedek && r.yedek.length)
     parca.push(r.yedek.map(function(u){return u.ticker;}).join(', ')+
-      ': piyasa fiyatı güvenilir değil, son işlem fiyatıyla değerlendi');
+      ': güvenilir geçmiş fiyat yok, son işlem fiyatıyla değerlendi');
+  if(r.eslesmeyen && r.eslesmeyen.length)
+    parca.push('Alış kaydı olmayan satışlar hariç ('+eslesmeyenOzet(r.eslesmeyen)+')');
   if(r.atlananGun) parca.push(r.atlananGun+' gün çizilemedi');
   if(r.kazanc!==0 && (r.twr<0)!==(r.kazanc<0))
     parca.push('Yüzde ile tutarın işareti farklı: sermaye dönem içinde çok değişti, TWR her günü eşit ağırlıkla sayar');
@@ -2207,6 +2246,12 @@ window.onThemeChange = function(){
     if (typeof renderPortfolio === 'function') renderPortfolio();
   } catch(e){}
 };
+
+// Onceki surumlerde seans ortasinda inmis seriler "kapanis" diye saklanmisti.
+Object.keys(priceHist).forEach(function(tk){
+  var m = priceHistMeta[tk];
+  if(m && m.cekildi) priceHist[tk] = seansIciGunuAt(priceHist[tk], new Date(m.cekildi));
+});
 
 renderPortfolio();
 // Auto-refresh prices on load

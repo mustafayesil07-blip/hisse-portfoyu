@@ -136,9 +136,176 @@ function consumeLots(queue, tx){
 // cekmek getiriyi sisirmez/kucultmez. Donem getirisi = Π(1+r_t) − 1.
 // Kazanc (USD) = Σ (V_t + S_t − V_{t-1} − B_t).
 
-function _islemAkisi(owner, oncekiGun, gun){
+// ── Performans icin islem listesi ──
+// txData'ya DOKUNMAZ, kopya dondurur. Vergi ve maliyet hesabi ham kayitlari
+// kullanmaya devam eder; asagidaki uc duzeltme yalniz performansa ozeldir:
+//
+// 1) Alis kaydi olmayan satis: kayitli adetten fazlasi disarida birakilir.
+//    Yoksa hasilatin tamami kar sayilir; birlesik gorunumde de bir kisinin
+//    eksigi digerinin adedinden dusulur. Bu yuzden KISI BAZINDA yapilir.
+// 2) Opsiyon atamasi: strike yerine o gunun kapanisi. Aradaki fark hissenin
+//    degil opsiyonun sonucudur; `atamalar` ile ayrica bildirilir.
+// 3) Spinoff: yeni hisse para girisi degildir. Ayrilan maliyet ana hissenin
+//    alisina geri eklenir, yeni hisse 0 maliyetle girer.
+var SPINOFFLAR = [{ ticker:'THRM', ana:'MOD', tarih:'2026-10-01' }];
+
+function _tarihSirasi(a, b){
+  var d = (a.date||'').localeCompare(b.date||'');
+  return d !== 0 ? d : (a.side === b.side ? 0 : (a.side === 'buy' ? -1 : 1));
+}
+
+// hamMaliyet: yalniz 1. duzeltme (K/Z hesabi IBKR lot maliyetiyle ayni kalsin).
+function performansIslemleri(owner, gecmis, hamMaliyet){
+  var liste = [], eslesmeyen = [], atamalar = [], elde = {};
+  txData.filter(function(tx){ return !owner || (tx.owner||'eda') === owner; })
+    .slice().sort(_tarihSirasi).forEach(function(ham){
+      var tx = {}; Object.keys(ham).forEach(function(k){ tx[k] = ham[k]; });
+      tx.owner = tx.owner || 'eda';
+      tx.komisyon = tx.komisyon || 0;
+      var an = tx.owner + '|' + tx.ticker;
+      if(tx.side === 'buy'){ elde[an] = (elde[an]||0) + tx.qty; }
+      else {
+        var n = Math.min(tx.qty, elde[an]||0);
+        var fazla = tx.qty - n;
+        elde[an] = (elde[an]||0) - n;
+        if(fazla * tx.price > 1)
+          eslesmeyen.push({owner:tx.owner, ticker:tx.ticker, adet:fazla, tutar:fazla*tx.price, tarih:tx.date});
+        if(n <= 0) return;
+        tx.komisyon = tx.komisyon * (n / tx.qty);
+        tx.qty = n;
+      }
+      liste.push(tx);
+    });
+
+  if(hamMaliyet) return { liste:liste, eslesmeyen:eslesmeyen, atamalar:atamalar };
+
+  // Atamalar
+  var guvenilir = {};
+  liste.forEach(function(tx){
+    if(!tx.assigned) return;
+    var seri = gecmis && gecmis[tx.ticker];
+    if(!seri) return;
+    if(guvenilir[tx.ticker] === undefined){
+      var g = Object.keys(seri).sort();
+      guvenilir[tx.ticker] = seriTutarliMi(tx.ticker, seri, g).tamam ? g : null;
+    }
+    if(!guvenilir[tx.ticker]) return;
+    var k = sonKapanis(seri, guvenilir[tx.ticker], tx.date);
+    if(!k) return;                       // fiyat yoksa strike kalir
+    atamalar.push({ticker:tx.ticker, tarih:tx.date,
+      etki:(tx.side === 'buy' ? k - tx.price : tx.price - k) * tx.qty});
+    tx.price = k;
+  });
+
+  // Spinoff
+  SPINOFFLAR.forEach(function(sp){
+    liste.forEach(function(yeni){
+      if(yeni.ticker !== sp.ticker || yeni.side !== 'buy' || yeni.date !== sp.tarih) return;
+      var ana = liste.filter(function(t){
+        return t.ticker === sp.ana && t.side === 'buy' && t.owner === yeni.owner && t.date < sp.tarih;
+      });
+      var top = ana.reduce(function(t, x){ return t + x.qty*x.price; }, 0);
+      if(top <= 0) return;
+      var maliyet = yeni.qty*yeni.price + yeni.komisyon;
+      ana.forEach(function(x){ x.price *= 1 + maliyet/top; });
+      yeni.price = 0; yeni.komisyon = 0;
+    });
+  });
+  return { liste:liste, eslesmeyen:eslesmeyen, atamalar:atamalar };
+}
+
+// ── Kapanis fiyatinin kesinlesmesi ──
+// NYSE 16:00'da kapanir; 20 dk pay birakilir. Verilen anda KESINLESMIS son
+// kapanisin gunu (hafta ici). Tatil bilinmez: seride o gun zaten yoktur.
+function nyZamani(an){
+  var p = {};
+  new Intl.DateTimeFormat('en-US', {timeZone:'America/New_York', hourCycle:'h23',
+    year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'})
+    .formatToParts(an).forEach(function(x){ p[x.type] = x.value; });
+  return { gun:p.year+'-'+p.month+'-'+p.day, dk:Number(p.hour)*60 + Number(p.minute) };
+}
+function sonTamamKapanis(an){
+  var z = nyZamani(an);
+  return isGunuyaYuvarla(z.dk >= 980 ? z.gun : gunEkle(z.gun, -1));
+}
+
+// Seans ortasinda inen seride son gun, kapanis degil o anki fiyattir: at.
+function seansIciGunuAt(seri, cekildiAn){
+  var sinir = sonTamamKapanis(cekildiAn), out = {};
+  Object.keys(seri).forEach(function(g){ if(g <= sinir) out[g] = seri[g]; });
+  return out;
+}
+
+// Hangi sembollerin gecmisi inmeli? Elde olanlar son kesin kapanisa kadar,
+// kapanmis pozisyonlar yalnizca son islem gunune kadar gerekir.
+function gecmisiYenilenecekler(simdi, gecmis, meta){
+  var sonK = sonTamamKapanis(simdi);
+  return tumSemboller(null).filter(function(tk){
+    var m = meta && meta[tk], seri = gecmis && gecmis[tk];
+    var var_ = !!(seri && Object.keys(seri).length);
+    if(var_ && m && m.cekildi){
+      var elde = false, sonIslem = '';
+      ['eda','mustafa','ayse'].forEach(function(o){ if(qtyOnDate(tk, sonK, o) > 1e-4) elde = true; });
+      txData.forEach(function(tx){ if(tx.ticker === tk && tx.date > sonIslem) sonIslem = tx.date; });
+      var gereken = elde || sonIslem > sonK ? sonK : sonIslem;
+      if(sonTamamKapanis(new Date(m.cekildi)) >= gereken) return false;
+    }
+    // Basarisiz denemeyi her aciliste tekrarlama.
+    if(m && m.deneme && simdi - new Date(m.deneme) < 6*3600000) return false;
+    return true;
+  });
+}
+
+// Grafigin bitebilecegi son gun: elde olan sembollerin en yeni kapanisi.
+// Seri eskiyse grafik orada biter; bugune kadar duz cizgi UYDURULMAZ.
+function perfSonGunu(bugunStr, owner, gecmis){
+  var enYeni = '';
+  tumSemboller(owner).forEach(function(tk){
+    var seri = gecmis && gecmis[tk];
+    if(!seri || qtyOnDate(tk, bugunStr, owner) <= 1e-4) return;
+    var g = Object.keys(seri).sort();
+    if(g.length && seriTutarliMi(tk, seri, g).tamam && g[g.length-1] > enYeni) enYeni = g[g.length-1];
+  });
+  return enYeni && enYeni < bugunStr ? enYeni : bugunStr;
+}
+
+// ── Gunluk degisim ──
+// Σ (simdiki deger + bugunku satislar − dunku deger − bugunku alimlar).
+// Bugun alinan hisseye yalniz alis fiyatindan sonraki hareket yazilir.
+// Fiyat, piyasa degeriyle ayni kaynaktan (seans disi dahil) gelir.
+function gunlukDegisim(owner){
+  var usd = 0, taban = 0, seans = null, varMi = false;
+  var liste = performansIslemleri(owner, null).liste, gorulen = {};
+  liste.forEach(function(t){ gorulen[t.ticker] = true; });
+  Object.keys(gorulen).forEach(function(tk){
+    var dc = dayChange[tk];
+    if(!dc) return;
+    var simdi = getEffectivePriceForTicker(tk, null);
+    var on = dc.marketState === 'PRE' && Number(dc.preMarketPrice) > 0;
+    // Acilis oncesinde "dun", son normal kapanistir.
+    var onceki = on ? Number(prices[tk]) : Number(dc.previousClose);
+    if(!simdi || !(onceki > 0)) return;
+    var gun = on ? (dc.cekimGunu || null) : (dc.seansGunu || null);
+    var adet = qtyOnDate(tk, '9999-12-31', owner, liste), B = 0, S = 0, net = 0;
+    if(gun) liste.forEach(function(t){
+      if(t.ticker !== tk || t.date !== gun) return;
+      var f = t.assigned ? simdi : t.price;
+      if(t.side === 'buy'){ B += t.qty*f + t.komisyon; net += t.qty; }
+      else { S += t.qty*f - t.komisyon; net -= t.qty; }
+    });
+    if(adet <= 1e-4 && !S) return;
+    var once = Math.max(0, adet - net);
+    usd += adet*simdi + S - once*onceki - B;
+    taban += once*onceki + B;
+    varMi = true;
+    if(gun && (!seans || gun > seans)) seans = gun;
+  });
+  return { usd: varMi ? usd : null, yuzde: taban > 0 ? usd/taban*100 : 0, seans: seans };
+}
+
+function _islemAkisi(owner, oncekiGun, gun, liste){
   var B = 0, S = 0;
-  txData.forEach(function(tx){
+  (liste || txData).forEach(function(tx){
     if(owner && (tx.owner||'eda') !== owner) return;
     if(tx.date <= oncekiGun || tx.date > gun) return;
     if(tx.side === 'buy') B += tx.qty*tx.price + (tx.komisyon||0);
@@ -177,13 +344,17 @@ function donemBaslangici(kod, bugunStr, owner){
 // kazanci da hesaba girer.
 function computePerformans(basStr, sonStr, owner, gecmis){
   var gunler = isGunleri(basStr, sonStr);
-  var sr = buildPortfolioSeries(gunler, gecmis, owner, {islemFiyatYedegi:true});
+  var pi = performansIslemleri(owner, gecmis);
+  var sr = buildPortfolioSeries(gunler, gecmis, owner, {islemFiyatYedegi:true, islemler:pi.liste});
   var nok = [];
   var cevap = {
     noktalar: nok, twr: null, kazanc: null, dietz: null,
     ilkGun: null, sonGun: null, gun: 0,
     atlananGun: sr.atlananGun, yedek: sr.yedek, eksik: sr.eksik,
-    uyumsuz: sr.uyumsuz, dogrulanmayan: sr.dogrulanmayan
+    uyumsuz: sr.uyumsuz, dogrulanmayan: sr.dogrulanmayan,
+    eslesmeyen: pi.eslesmeyen.filter(function(x){ return x.tarih > basStr && x.tarih <= sonStr; }),
+    atamaEtkisi: pi.atamalar.reduce(function(t, x){
+      return t + (x.tarih > basStr && x.tarih <= sonStr ? x.etki : 0); }, 0)
   };
   if(sr.seri.length < 2){ cevap.sebep = 'Bu dönem için yeterli veri yok'; return cevap; }
 
@@ -194,7 +365,7 @@ function computePerformans(basStr, sonStr, owner, gecmis){
       return;
     }
     var onc = sr.seri[i-1];
-    var ak = _islemAkisi(owner, onc.d, p.d);
+    var ak = _islemAkisi(owner, onc.d, p.d, pi.liste);
     var payda = onc.v + ak.B;
     var fark = p.v + ak.S - onc.v - ak.B;
     if(payda > 0) endeks *= (1 + fark/payda);
@@ -208,19 +379,28 @@ function computePerformans(basStr, sonStr, owner, gecmis){
   cevap.sonGun = son.d;
   cevap.gun = gunFarki(nok[0].d, son.d);
   // Karsilastirma: tek donemlik (ortalama sermayeye gore) getiri.
-  var dz = computeTradeDietz(nok[0].d, owner, nok[0].v, son.v, son.d);
+  var dz = computeTradeDietz(nok[0].d, owner, nok[0].v, son.v, son.d, pi.liste);
   cevap.dietz = (dz && dz.deger != null) ? dz.deger : null;
   return cevap;
 }
 
-// Gerceklesen K/Z (USD): kapanmis satislarin FIFO/lot maliyetine gore kari.
-// Vergi motorunun cikti satirlarini yalnizca OKUR; motora dokunmaz.
-// owner verilmezse butun kisiler toplanir.
+// Gerceklesen K/Z (USD): kapanmis satislarin lot maliyetine gore kari; alis ve
+// satis komisyonu dahil. Alis kaydi olmayan adet hesaba girmez (maliyeti
+// bilinmiyor; sifir saymak hasilatin tamamini kar gosterirdi).
+// Boylece: gerceklesen + gerceklesmemis = performans kazanci + atama etkisi.
+// owner verilmezse butun kisiler toplanir. Vergi motoruna dokunmaz.
 function gerceklesenKZ(owner){
-  var sahipler = owner ? [owner] : ['eda','mustafa','ayse'];
-  var toplam = 0;
-  sahipler.forEach(function(o){
-    computeVergiRows(o, 'Tümü').forEach(function(r){ toplam += r.pnlUSD; });
+  var kuyruk = {}, toplam = 0;
+  performansIslemleri(owner, null, true).liste.forEach(function(tx){
+    var q = kuyruk[tx.owner+'|'+tx.ticker] = kuyruk[tx.owner+'|'+tx.ticker] || [];
+    if(tx.side === 'buy'){
+      q.push({qty:tx.qty, remaining:tx.qty, price:tx.price, komisyon:tx.komisyon, date:tx.date});
+      return;
+    }
+    toplam += tx.qty*tx.price - tx.komisyon;
+    consumeLots(q, tx).forEach(function(l){
+      toplam -= l.qty*l.price + (l.lotQty > 0 ? l.komisyon*(l.qty/l.lotQty) : 0);
+    });
   });
   return toplam;
 }
@@ -668,9 +848,10 @@ function computeVergiRows(owner, yil){
 // sey degildir. Bunu arayuz acikca yazar.
 
 // Belirli bir gunun sonunda elde kalan adet.
-function qtyOnDate(ticker, gun, owner){
+// liste verilirse txData yerine o islemler sayilir (or. performansIslemleri).
+function qtyOnDate(ticker, gun, owner, liste){
   var q = 0;
-  txData.forEach(function(tx){
+  (liste || txData).forEach(function(tx){
     if(tx.ticker !== ticker) return;
     if(owner && (tx.owner||'eda') !== owner) return;
     if(tx.date > gun) return;
@@ -753,6 +934,7 @@ function seriTutarliMi(ticker, seri, siraliGunler){
 // degerlenir ve `yedek` listesinde bildirilir. Varsayilan davranis degismez.
 function buildPortfolioSeries(gunler, gecmis, owner, secenek){
   var yedekAcik = !!(secenek && secenek.islemFiyatYedegi);
+  var islemler = (secenek && secenek.islemler) || txData;
   var semboller = tumSemboller(owner);
   var eksik = [], uyumsuz = [], dogrulanmayan = [], hazir = {}, yedek = [];
 
@@ -796,7 +978,7 @@ function buildPortfolioSeries(gunler, gecmis, owner, secenek){
     var toplam = 0, tamam = true;
     for(var i=0; i<semboller.length; i++){
       var tk = semboller[i];
-      var adet = qtyOnDate(tk, g, owner);
+      var adet = qtyOnDate(tk, g, owner, islemler);
       if(adet <= 0) continue;
       var h = hazir[tk];
       var fiyat = h ? sonKapanis(h.seri, h.gunler, g) : null;
@@ -874,14 +1056,14 @@ function isGunleri(basStr, sonStr){
 //            EMV - BMV - F
 //   R = ───────────────────── ,  F = alimlar - satislar
 //            BMV + Σ(wi·Fi)
-function computeTradeDietz(basStr, owner, bmv, emv, sonStrOpt){
+function computeTradeDietz(basStr, owner, bmv, emv, sonStrOpt, liste){
   if(bmv == null) return {deger:null, sebep:'Dönem başı değeri bilinmiyor'};
   var sonStr = sonStrOpt || yerelBugun();
   var T = gunFarki(basStr, sonStr);
   if(T <= 0) return {deger:null, sebep:'Dönem henüz başlamadı'};
 
   var F = 0, agirlikli = 0, adet = 0;
-  txData.forEach(function(tx){
+  (liste || txData).forEach(function(tx){
     if(owner && (tx.owner||'eda') !== owner) return;
     if(tx.date <= basStr || tx.date > sonStr) return;   // donem basi degerine zaten dahil
     var akis = (tx.side === 'buy')
